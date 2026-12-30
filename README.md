@@ -1,23 +1,47 @@
 # Linklist
 
-A personal collection of albums, movies, books, websites, and other favorites.
-Each item can have several links, such as a streaming page and a review for the same album.
+Save albums, movies, books and websites in a personal library. Each card can have multiple links, an optional score and tags with colors and Lucide icons.
 
-This repository currently contains the Neon Postgres configuration and a test for its branch policy. The application UI and database schema are still to come.
+## Run locally
 
-## Development
-
-Use Node.js 24 and npm. From the repository root, run
+Use Node.js 24 and npm.
 
 ```sh
 npm ci
-npm test
+npm run dev
 ```
 
-The test runs offline after installation and needs no database credentials.
+Open [localhost:3000](http://localhost:3000). The guest library contains six examples and keeps changes in the current browser. Sign in or create an account to start a separate private library with server storage, link imports and public sharing. Guest cards do not transfer into your account.
 
-## Codex Cloud
+Local development uses Node's built-in SQLite and a generated Better Auth secret under the ignored `.local/` directory. To use Neon, set both `DATABASE_URL` and `BETTER_AUTH_SECRET` in `.env.local`. Use a separate development branch. Keep `.neon` and `.env.local` out of Git. The existing `neon.ts` policy gives new non-default Neon branches a seven-day lifetime.
 
-Use the repository's `main` branch and run the development commands above in the checkout. The same commands work in a fresh clone.
+## Deploy automatically on pushes
 
-Keep `.neon` and `.env.local` out of Git. For database work, use a separate Neon development branch and provide its connection string through private environment settings. The branch policy in `neon.ts` gives new non-default branches a seven-day lifetime.
+1. [Import fmaylinch/linklist-ai in Vercel](https://vercel.com/new/import?s=https%3A%2F%2Fgithub.com%2Ffmaylinch%2Flinklist-ai) using the GitHub integration. Select the existing repository, project root and Next.js preset. Use Node.js 24 and keep `main` as the production branch.
+2. Connect a persistent Neon Postgres database in Vercel Storage or set the Neon pooled connection string as the private production variable `DATABASE_URL`. Use a database role allowed to create tables and indexes. Use an isolated branch for previews.
+3. In the Vercel project settings add a private `BETTER_AUTH_SECRET` generated once with `openssl rand -hex 32`. Keep it stable. Use separate secrets for previews. The auth origin defaults to the Vercel production domain or preview URL. Set `BETTER_AUTH_URL` to the canonical HTTPS origin when using a custom domain.
+4. Deploy and verify account creation, import and sharing on the production URL. If variables were added after a build, redeploy it. Without the database and secret a Vercel deployment only offers guest mode.
+
+The native Git integration triggers deployments. Each push to `main` runs the tests and Next.js build in [vercel.json](vercel.json). Failed builds leave the previous production deployment in place. Other branches use Vercel's normal preview settings. No GitHub deployment token is needed. Committing this configuration alone does not grant Vercel repository access.
+
+## Using the library
+
+- **Add link** reads public HTML, Open Graph, JSON-LD and meta tags. Review the fields before saving. For sites that require login, block previews or render only with JavaScript, enter the details manually. Ratings use the declared scale when available. Without a scale the importer estimates a maximum of 5, 10 or 100. You can edit the final 0–100 value.
+- **Filter** with terms such as `soft cult .music .cd`. Each plain term must occur in a non-tag field. Dot terms match exact tags. All terms must match. Press `/` to focus the field. Tap a tag to toggle it. Edit tags from the sidebar, including the optional icon and color.
+- **Save filter** stores a private query by default. A public link exposes the current and future matches, including their descriptions and URLs. To revoke access, edit the filter, turn off Public link and save. Re-enabling creates a new URL. Visitors never receive the rest of the library.
+- **Appearance** in the account menu switches between system, light and dark. Open a card and use Back, Escape or a downward swipe on its artwork to return. The shared transition uses browser View Transitions when available and respects reduced motion.
+- **Offline browsing** is available after a production build on localhost or HTTPS. The service worker caches the app shell and sample artwork. Dexie stores the last signed-in library in IndexedDB until logout. Sign out on shared devices. Private edits, imports and public views require a network connection. Remote cover images may be unavailable offline. On supported devices you can install the app and share a link to it from another app.
+
+## Implementation and checks
+
+Next.js App Router, React, TypeScript, Tailwind, Radix Dialog, Motion, Better Auth, Drizzle and Postgres. Better Auth handles email and password accounts. Registration is open. Email verification and password recovery are not configured. For a small collection, each owner has a versioned JSON document. The API rejects stale writes and checks the session owner. Auth and library tables are initialized on first use. The browser filters the downloaded library locally. The server applies the same matching function to public shares.
+
+```sh
+npm test
+npm run typecheck
+npm run build
+npx playwright install chromium
+npm run e2e
+```
+
+Playwright starts a production server on port 3100 using a separate test database. Set `CHROMIUM_PATH` for system Chromium. For Postgres testing set `LINKLIST_TEST_DB` to a disposable database and supply a test `BETTER_AUTH_SECRET`. Set `LIVE_IMPORT=1` for an additional example.com request. The importer validates DNS results and pins connections by default. Only enable `LINKLIST_TRUST_PROXY=1` for a trusted egress proxy that independently blocks private destinations. Leave it unset on Vercel.

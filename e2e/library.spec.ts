@@ -1,0 +1,133 @@
+import { test, expect } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+
+test("guest library, motion, filtering, custom tags and offline reload", async ({
+  page,
+  context,
+}) => {
+  page.on("pageerror", (err) => console.error(err));
+  await page.goto("/");
+  await expect(page.locator("article")).toHaveCount(6);
+  await page.screenshot({ path: "test-results/library.png", fullPage: true });
+  await page.getByText("In Rainbows", { exact: true }).click();
+  await expect(page.getByRole("dialog")).toContainText("Spotify");
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: "test-results/detail.png" });
+  await page.getByRole("button", { name: "Back to items" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const input = page.getByPlaceholder("Filter by keyword or .tag");
+  await input.fill("soft cult .music .cd");
+  await expect(page.locator("article")).toHaveCount(1);
+  await page.getByRole("button", { name: "Edit cd", exact: true }).click();
+  await page.getByLabel("Tag name").fill("disc");
+  await page.getByRole("button", { name: "Star", exact: true }).click();
+  await page.getByRole("button", { name: "Save tag" }).click();
+  await expect(input).toHaveValue("soft cult .music .disc");
+  await page.getByRole("button", { name: "Clear filter" }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: "test-results/mobile.png", fullPage: true });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    390,
+  );
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator("article")).toHaveCount(6);
+  await input.fill(".disc");
+  await expect(page.locator("article")).toHaveCount(1);
+});
+
+test("private accounts, edits, conflict handling and revocable public links", async ({
+  page,
+  browser,
+}) => {
+  const email = randomUUID() + "@example.com";
+  const password = randomUUID();
+  await page.goto("/");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByText("New here? Create account").click();
+  await page.getByLabel("Name", { exact: true }).fill("Reader");
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page
+    .getByRole("button", { name: "Create account", exact: true })
+    .click();
+  await expect(page.getByText("Your library is empty")).toBeVisible();
+  const original = await (await page.request.get("/api/library")).json();
+  if (process.env.LIVE_IMPORT) {
+    const result = await page.request.post("/api/import", {
+      data: { url: "https://example.com" },
+    });
+    expect((await result.json()).title).toBe("Example Domain");
+  }
+  await page.getByText("Add link", { exact: true }).click();
+  await page
+    .getByLabel("Link", { exact: true })
+    .fill("https://example.com/album");
+  await page.getByText("Enter details manually").click();
+  await page.getByLabel("Title", { exact: true }).fill("Album");
+  await page.getByLabel("Tags", { exact: true }).fill("music, cd");
+  await page.getByText("Save item", { exact: true }).click();
+  await expect(page.locator("article")).toHaveCount(1);
+  const stale = await page.request.put("/api/library", {
+    data: { ...original, owner: original.user.id },
+  });
+  expect(stale.status()).toBe(409);
+  await page.getByPlaceholder("Filter by keyword or .tag").fill(".music");
+  await page.getByRole("button", { name: "Save filter" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name", { exact: true }).fill("Albums");
+  await dialog.getByText("Public link").click();
+  await dialog.getByText("Save and share").click();
+  const url = await dialog.getByLabel("Public URL").inputValue();
+  const visitor = await browser.newPage();
+  await visitor.goto(url);
+  await expect(visitor.locator("article")).toHaveCount(1);
+  await expect(visitor.getByText("Add link")).toHaveCount(0);
+  expect(
+    (await visitor.request.put("/api/library", { data: original })).status(),
+  ).toBe(401);
+  const other = await browser.newContext();
+  const origin = new URL(url).origin;
+  const created = await other.request.post(origin + "/api/auth/sign-up/email", {
+    headers: { origin },
+    data: {
+      name: "Other",
+      email: randomUUID() + "@example.com",
+      password: randomUUID(),
+    },
+  });
+  expect(created.ok()).toBe(true);
+  const privateData = await (
+    await other.request.get(origin + "/api/library")
+  ).json();
+  expect(privateData.library.items).toEqual([]);
+  expect(privateData.user.id).not.toBe(original.user.id);
+  const foreign = await other.request.put(origin + "/api/library", {
+    data: { ...original, owner: original.user.id },
+  });
+  expect(foreign.status()).toBe(400);
+  await other.close();
+  await dialog.getByText("Public link").click();
+  await dialog
+    .getByRole("button", { name: "Save filter", exact: true })
+    .click();
+  await expect(dialog).toHaveCount(0);
+  await visitor.reload();
+  await expect(visitor.getByText(/no longer available/)).toBeVisible();
+  await visitor.close();
+  await page.context().setOffline(true);
+  await page.reload();
+  await expect(page.getByText("Album", { exact: true })).toBeVisible();
+  await page.context().setOffline(false);
+  await page.reload();
+  await page.getByRole("button", { name: "Account and appearance" }).click();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByText("Guest library")).toBeVisible();
+  await page.context().setOffline(true);
+  await page.reload();
+  await expect(page.locator("article")).toHaveCount(6);
+  await expect(page.getByText("Album", { exact: true })).toHaveCount(0);
+});

@@ -1,0 +1,167 @@
+import { z } from "zod";
+
+export const iconNames = [
+  "Music",
+  "Disc",
+  "Vinyl",
+  "Film",
+  "Book",
+  "Globe",
+  "Headphones",
+  "Camera",
+  "Palette",
+  "Heart",
+  "Star",
+  "Gamepad",
+  "Tv",
+  "Guitar",
+  "Mic",
+  "Code",
+  "Bookmark",
+  "Coffee",
+  "Map",
+  "Newspaper",
+  "ShoppingBag",
+  "Utensils",
+  "Podcast",
+  "Monitor",
+  "Radio",
+  "Zap",
+  "Sparkles",
+  "Layers",
+] as const;
+const tagName = z.string().regex(/^[\p{L}\p{M}\p{N}_+-]{1,48}$/u);
+const tagSchema = z.object({
+  name: tagName,
+  color: z
+    .string()
+    .regex(/^#[0-9a-f]{6}$/i)
+    .optional(),
+  icon: z.enum(iconNames).optional(),
+});
+const url = z
+  .string()
+  .max(2048)
+  .refine((v) => {
+    try {
+      const u = new URL(v);
+      return /^https?:$/.test(u.protocol) && !u.username && !u.password;
+    } catch {
+      return false;
+    }
+  });
+const itemSchema = z.object({
+  id: z.string().min(1).max(64),
+  title: z.string().trim().min(1).max(256),
+  author: z.string().max(180),
+  description: z.string().max(4000),
+  image: z.union([
+    url,
+    z.literal(""),
+    z.string().regex(/^\/covers\/[0-5]\.webp$/),
+  ]),
+  score: z.number().int().min(0).max(100).nullable(),
+  tags: z.array(tagName).max(30),
+  favorite: z.boolean(),
+  added: z.number().int(),
+  links: z
+    .array(z.object({ name: z.string().max(100), url }))
+    .min(1)
+    .max(20),
+});
+const filterSchema = z.object({
+  id: z.uuid(),
+  name: z.string().trim().min(1).max(64),
+  query: z.string().trim().min(1).max(512),
+  favorites: z.boolean(),
+  token: z.uuid().nullable(),
+});
+export const librarySchema = z.object({
+  items: z.array(itemSchema).max(5000),
+  tags: z.array(tagSchema).max(2000),
+  filters: z.array(filterSchema).max(500),
+});
+export type Library = z.infer<typeof librarySchema>;
+export type Item = z.infer<typeof itemSchema>;
+export type Tag = z.infer<typeof tagSchema>;
+export type Saved = z.infer<typeof filterSchema>;
+export const empty: Library = { items: [], tags: [], filters: [] };
+export function normalizeTag(name: string) {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/^\./, "")
+    .replace(/\s+/g, "-")
+    .replace(/[^\p{L}\p{M}\p{N}_+-]/gu, "")
+    .slice(0, 48);
+}
+export function match(item: Item, query: string) {
+  const fields = [
+    item.title,
+    item.author,
+    item.description,
+    item.image,
+    ...item.links.flatMap((l) => [l.name, l.url]),
+    item.score?.toString() ?? "",
+    new Date(item.added).toJSON()?.slice(0, 10) ?? "",
+    item.favorite ? "favorite" : "",
+  ].map((s) => s.toLowerCase());
+  return query
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .every((term) =>
+      term.startsWith(".")
+        ? item.tags.includes(term.slice(1))
+        : fields.some((s) => s.includes(term)),
+    );
+}
+export function shared(lib: Library, token: string) {
+  const filter = lib.filters.find((f) => f.token === token);
+  if (!filter) return null;
+  const items = lib.items
+    .filter((i) => (!filter.favorites || i.favorite) && match(i, filter.query))
+    .map((i) => ({ ...i, favorite: false }));
+  const names = new Set(items.flatMap((i) => i.tags));
+  return {
+    name: filter.name,
+    library: {
+      items,
+      tags: lib.tags.filter((t) => names.has(t.name)),
+      filters: [],
+    },
+  };
+}
+export function changeTag(lib: Library, tag: Tag, old?: string): Library {
+  if (!old) return { ...lib, tags: [...lib.tags, tag] };
+  return {
+    tags: lib.tags.map((t) => (t.name === old ? tag : t)),
+    items: lib.items.map((i) => ({
+      ...i,
+      tags: i.tags.map((t) => (t === old ? tag.name : t)),
+    })),
+    filters: lib.filters.map((f) => ({
+      ...f,
+      query: f.query
+        .split(/(\s+)/)
+        .map((w) => (w.toLowerCase() === "." + old ? "." + tag.name : w))
+        .join(""),
+    })),
+  };
+}
+export function color(score: number) {
+  return "hsl(" + score * 1.35 + " 81% 48%)";
+}
+export function withItem(lib: Library, item: Item): Library {
+  const tags = [
+    ...lib.tags,
+    ...item.tags
+      .filter((n) => !lib.tags.some((t) => t.name === n))
+      .map((name) => ({ name })),
+  ];
+  return {
+    ...lib,
+    tags,
+    items: [item, ...lib.items.filter((v) => v.id !== item.id)],
+  };
+}
