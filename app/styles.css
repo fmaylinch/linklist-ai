@@ -218,6 +218,7 @@ aside {
   z-index: 11;
 }
 .brand {
+  align-items: baseline;
   font-size: 29px;
   font-weight: 820;
   letter-spacing: -1.4px;
@@ -230,6 +231,7 @@ aside {
   white-space: nowrap;
 }
 .brand svg {
+  align-self: center;
   height: 34px;
   width: 34px;
   color: var(--focus);
