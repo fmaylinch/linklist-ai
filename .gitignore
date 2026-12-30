@@ -1,0 +1,10 @@
+node_modules/
+
+# Local Neon connection settings
+.env
+.env.*
+!.env.example
+.neon
+
+.DS_Store
+*.log
