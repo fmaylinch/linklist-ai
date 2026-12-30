@@ -66,7 +66,6 @@ export function sample(): Library {
       description,
       image: "/covers/" + idx + ".webp",
       links: [{ name, url }],
-      favorite: idx === 1,
       added: Date.UTC(2025, 9, 20 - idx),
     }),
   );
@@ -98,7 +97,6 @@ export function sample(): Library {
       name,
       query,
       token: null,
-      favorites: false,
     })),
   };
 }

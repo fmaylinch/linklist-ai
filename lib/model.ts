@@ -68,20 +68,25 @@ const itemSchema = z.object({
   score: z.number().int().min(0).max(100).nullable(),
   date: itemDate.optional(),
   tags: z.array(tagName).max(30),
-  favorite: z.boolean(),
   added: z.number().int(),
   links: z
     .array(z.object({ name: z.string().max(100), url }))
     .min(1)
     .max(20),
 });
-const filterSchema = z.object({
-  id: z.uuid(),
-  name: z.string().trim().min(1).max(64),
-  query: z.string().trim().min(1).max(512),
-  favorites: z.boolean(),
-  token: z.uuid().nullable(),
-});
+const filterSchema = z
+  .object({
+    id: z.uuid(),
+    name: z.string().trim().min(1).max(64),
+    query: z.string().trim().min(1).max(512),
+    token: z.uuid().nullable(),
+    // Old clients and snapshots can still contain this restriction. Removing
+    // it broadens the query, so the owner must explicitly share it again.
+    favorites: z.boolean().optional(),
+  })
+  .transform(({ favorites, ...filter }) =>
+    favorites ? { ...filter, token: null } : filter,
+  );
 export const librarySchema = z.object({
   items: z.array(itemSchema).max(5000),
   tags: z.array(tagSchema).max(2000),
@@ -111,7 +116,6 @@ export function match(item: Item, query: string) {
     item.score?.toString() ?? "",
     item.date ?? "",
     new Date(item.added).toJSON()?.slice(0, 10) ?? "",
-    item.favorite ? "favorite" : "",
   ].map((s) => s.toLowerCase());
   return query
     .trim()
@@ -126,9 +130,7 @@ export function match(item: Item, query: string) {
 export function shared(lib: Library, token: string) {
   const filter = lib.filters.find((f) => f.token === token);
   if (!filter) return null;
-  const items = lib.items
-    .filter((i) => (!filter.favorites || i.favorite) && match(i, filter.query))
-    .map((i) => ({ ...i, favorite: false }));
+  const items = lib.items.filter((i) => match(i, filter.query));
   const names = new Set(items.flatMap((i) => i.tags));
   return {
     name: filter.name,
@@ -138,6 +140,42 @@ export function shared(lib: Library, token: string) {
       filters: [],
     },
   };
+}
+export function updateTagQuery(query: string, old: string, name?: string) {
+  const term = "." + old;
+  const parts = query.split(/(\s+)/);
+  if (!parts.some((w) => w.toLowerCase() === term)) return query;
+  const updated = parts
+    .map((w) => (w.toLowerCase() === term ? (name ? "." + name : "") : w))
+    .join("");
+  return name ? updated : updated.trim().replace(/\s+/g, " ");
+}
+export function deleteTag(lib: Library, name: string) {
+  let items = 0,
+    filters = 0,
+    removed = 0,
+    links = 0;
+  const library: Library = {
+    tags: lib.tags.filter((t) => t.name !== name),
+    items: lib.items.map((item) => {
+      if (!item.tags.includes(name)) return item;
+      items++;
+      return { ...item, tags: item.tags.filter((t) => t !== name) };
+    }),
+    filters: lib.filters.flatMap((filter) => {
+      const query = updateTagQuery(filter.query, name);
+      if (query === filter.query) return [filter];
+      filters++;
+      if (filter.token) links++;
+      if (!query) {
+        removed++;
+        return [];
+      }
+      // Dropping a constraint must never publish additional items.
+      return [{ ...filter, query, token: null }];
+    }),
+  };
+  return { library, items, filters, removed, links };
 }
 export function changeTag(lib: Library, tag: Tag, old?: string): Library {
   if (!old) return { ...lib, tags: [...lib.tags, tag] };
@@ -149,10 +187,7 @@ export function changeTag(lib: Library, tag: Tag, old?: string): Library {
     })),
     filters: lib.filters.map((f) => ({
       ...f,
-      query: f.query
-        .split(/(\s+)/)
-        .map((w) => (w.toLowerCase() === "." + old ? "." + tag.name : w))
-        .join(""),
+      query: updateTagQuery(f.query, old, tag.name),
     })),
   };
 }

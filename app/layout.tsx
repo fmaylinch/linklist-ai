@@ -3,7 +3,7 @@ import "@fontsource-variable/inter";
 import "./styles.css";
 export const metadata: Metadata = {
   title: "Linklist",
-  description: "A personal collection of your favorite links.",
+  description: "A personal library for your links.",
   icons: { icon: "/icon.svg" },
 };
 export default function Layout({ children }: { children: React.ReactNode }) {

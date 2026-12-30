@@ -6,7 +6,7 @@ import { sql } from "drizzle-orm";
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { randomBytes } from "node:crypto";
-import { empty, shared, type Library } from "./model.ts";
+import { empty, librarySchema, shared, type Library } from "./model.ts";
 
 const directory = process.env.LINKLIST_LOCAL_DIR || ".local";
 const schema =
@@ -81,6 +81,9 @@ async function initialize() {
       }
     }
   }
+  function readLibrary(data: unknown) {
+    return librarySchema.parse(local ? JSON.parse(String(data)) : data);
+  }
   async function read(owner: string) {
     const row = local
       ? local
@@ -94,7 +97,7 @@ async function initialize() {
     return row
       ? {
           version: Number(row.version),
-          library: (local ? JSON.parse(String(row.data)) : row.data) as Library,
+          library: readLibrary(row.data),
         }
       : { version: 0, library: empty };
   }
@@ -129,12 +132,7 @@ async function initialize() {
             sql`SELECT data FROM linklist_libraries WHERE data->'filters' @> ${JSON.stringify([{ token }])}::jsonb LIMIT 1`,
           )
         ).rows[0];
-    return row
-      ? shared(
-          (local ? JSON.parse(String(row.data)) : row.data) as Library,
-          token,
-        )
-      : null;
+    return row ? shared(readLibrary(row.data), token) : null;
   }
   return { auth, read, save, findPublic };
 }

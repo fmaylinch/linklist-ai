@@ -13,7 +13,6 @@ import {
   Ellipsis,
   Globe,
   Grid2X2,
-  Heart,
   Link2,
   List,
   Lock,
@@ -28,16 +27,21 @@ import {
   X,
 } from "lucide-react";
 import { Welcome } from "./welcome";
-import { match, type Item, type Saved, type Tag } from "../lib/model";
+import {
+  match,
+  updateTagQuery,
+  type Item,
+  type Saved,
+  type Tag,
+} from "../lib/model";
 import { useLibrary } from "./storage";
 import { Brand, Cover, Mark, Meter, Modal, errorText } from "./ui";
 import { Account, FilterForm, TagForm, ItemForm } from "./forms";
 
 type Panel = "account" | "login" | "item" | "filter" | "tag";
 export default function Library({ share }: { share?: string }) {
-  const { state, save, logout, offline, busy, failure } = useLibrary(share);
+  const { state, save, logout, offline, failure } = useLibrary(share);
   const [query, search] = useState(""),
-    [favorites, fav] = useState(false),
     [selected, select] = useState(""),
     [limitTags, limit] = useState(true);
   const [detail, view] = useState<Item>(),
@@ -160,9 +164,7 @@ export default function Library({ share }: { share?: string }) {
     i.tags.forEach((t) => counts.set(t, (counts.get(t) || 0) + 1)),
   );
   const active = lib.filters.find((f) => f.id === selected);
-  const results = lib.items.filter(
-    (item) => (!favorites || item.favorite) && match(item, query),
-  );
+  const results = lib.items.filter((item) => match(item, query));
   results.sort((a, b) =>
     sort === "Title"
       ? a.title.localeCompare(b.title)
@@ -172,12 +174,10 @@ export default function Library({ share }: { share?: string }) {
           ? (b.date ?? "").localeCompare(a.date ?? "")
           : b.added - a.added,
   );
-  const heading =
-    state.sharedName || active?.name || (favorites ? "Favorites" : "All items");
+  const heading = state.sharedName || active?.name || "All items";
   function apply(f?: Saved) {
     select(f?.id || "");
     search(f?.query || "");
-    fav(f?.favorites ?? false);
     menu(false);
     window.scrollTo(0, 0);
   }
@@ -220,18 +220,6 @@ export default function Library({ share }: { share?: string }) {
     show("tag");
     menu(false);
   }
-  async function heart(item: Item) {
-    const next = { ...item, favorite: !item.favorite };
-    try {
-      await save({
-        ...lib,
-        items: lib.items.map((i) => (i.id === item.id ? next : i)),
-      });
-      if (detail) view(next);
-    } catch (e) {
-      fail(errorText(e));
-    }
-  }
   function open(item: Item) {
     history.pushState({ detail: item.id }, "", location.href);
     transition(item);
@@ -240,20 +228,6 @@ export default function Library({ share }: { share?: string }) {
     if (history.state?.detail) history.back();
     else transition();
   };
-  function favorite(item: Item) {
-    return (
-      !share && (
-        <button
-          aria-label={item.favorite ? "Remove favorite" : "Add favorite"}
-          className="circle like"
-          disabled={busy}
-          onClick={() => heart(item)}
-        >
-          <Heart fill={item.favorite ? "currentColor" : "none"} />
-        </button>
-      )
-    );
-  }
   function chips(item: Item, compact = true) {
     return (
       <div className="chips">
@@ -319,7 +293,7 @@ export default function Library({ share }: { share?: string }) {
           </div>
           <div className="navscroll">
             <button
-              className={"nav " + (!favorites && !selected ? "active" : "")}
+              className={"nav " + (!selected ? "active" : "")}
               onClick={() => apply()}
             >
               <Grid2X2 />
@@ -327,16 +301,6 @@ export default function Library({ share }: { share?: string }) {
             </button>
             {!share && (
               <>
-                <button
-                  className={"nav " + (favorites && !selected ? "active" : "")}
-                  onClick={() => {
-                    apply();
-                    fav(true);
-                  }}
-                >
-                  <Heart />
-                  Favorites
-                </button>
                 <div className="caption">
                   Saved filters
                   <button aria-label="New filter" onClick={() => editFilter()}>
@@ -531,12 +495,8 @@ export default function Library({ share }: { share?: string }) {
           {!results.length && (
             <div className="empty">
               <Link2 size={40} />
-              <h2>
-                {query || favorites
-                  ? "No matching items"
-                  : "Your library is empty"}
-              </h2>
-              {query || favorites ? (
+              <h2>{query ? "No matching items" : "Your library is empty"}</h2>
+              {query ? (
                 <button className="soft" onClick={() => apply()}>
                   Clear filters
                 </button>
@@ -574,7 +534,6 @@ export default function Library({ share }: { share?: string }) {
                     )}
                     {chips(item)}
                   </div>
-                  {favorite(item)}
                 </div>
                 <Meter score={item.score} />
               </motion.article>
@@ -600,7 +559,6 @@ export default function Library({ share }: { share?: string }) {
               >
                 <ArrowLeft />
               </button>
-              {favorite(detail)}
               <div className="copy">
                 <h2>{detail.title}</h2>
                 <p>
@@ -709,15 +667,10 @@ export default function Library({ share }: { share?: string }) {
                 {...editor}
                 tag={tag}
                 after={(n) => {
-                  if (tag)
-                    search(
-                      query
-                        .split(/(\s+)/)
-                        .map((w) =>
-                          w.toLowerCase() === "." + tag.name ? "." + n : w,
-                        )
-                        .join(""),
-                    );
+                  if (!tag) return;
+                  const next = updateTagQuery(query, tag.name, n);
+                  search(next);
+                  if (!next) select("");
                 }}
               />
             ) : panel === "filter" ? (
@@ -726,7 +679,6 @@ export default function Library({ share }: { share?: string }) {
                 guest={guest}
                 login={login}
                 filter={filter}
-                favorites={favorites}
                 query={query}
                 apply={apply}
               />

@@ -1,6 +1,6 @@
 import Dexie from "dexie";
 import { useEffect, useRef, useState } from "react";
-import type { Library } from "../lib/model";
+import { librarySchema, type Library } from "../lib/model";
 import { sample } from "../lib/demo";
 
 type User = { name: string; email: string; id: string };
@@ -14,6 +14,14 @@ type Snapshot = {
 const storage = new Dexie("linklist");
 storage.version(1).stores({ snapshots: "key" });
 const cache = storage.table("snapshots");
+async function cached(key: string): Promise<Snapshot | undefined> {
+  const entry = await cache.get(key).catch(() => null);
+  if (entry?.snapshot)
+    return {
+      ...entry.snapshot,
+      library: librarySchema.parse(entry.snapshot.library),
+    };
+}
 export async function request(url: string, method = "GET", body?: unknown) {
   const res = await fetch("/api/" + url, {
     method,
@@ -31,8 +39,7 @@ export async function request(url: string, method = "GET", body?: unknown) {
 export function useLibrary(share?: string) {
   const [state, set] = useState<Snapshot>(),
     [failure, setFailure] = useState(""),
-    [offline, setOffline] = useState(false),
-    [busy, setBusy] = useState(false);
+    [offline, setOffline] = useState(false);
   const saving = useRef(false);
   useEffect(() => {
     let active = true;
@@ -58,10 +65,10 @@ export function useLibrary(share?: string) {
             .catch(() => {});
         } else {
           await cache.delete("signed-in").catch(() => {});
-          const guest = await cache.get("guest").catch(() => null);
+          const guest = await cached("guest");
           if (active)
             set({
-              ...(guest?.snapshot ?? {
+              ...(guest ?? {
                 library: sample(),
                 version: 0,
                 user: null,
@@ -73,10 +80,8 @@ export function useLibrary(share?: string) {
       } catch (e) {
         if (!active) return;
         if (!share && e instanceof TypeError && !navigator.onLine) {
-          const local =
-            (await cache.get("signed-in").catch(() => null)) ??
-            (await cache.get("guest").catch(() => null));
-          set(local?.snapshot ?? { library: sample(), version: 0, user: null });
+          const local = (await cached("signed-in")) ?? (await cached("guest"));
+          set(local ?? { library: sample(), version: 0, user: null });
           setOffline(true);
         } else setFailure((e as Error).message);
       }
@@ -111,7 +116,6 @@ export function useLibrary(share?: string) {
       throw Error("Please try again in a moment.");
     if (offline && state.user) throw Error("Reconnect to save changes.");
     saving.current = true;
-    setBusy(true);
     try {
       const { user, version } = state;
       const result = user
@@ -126,7 +130,6 @@ export function useLibrary(share?: string) {
       set(next);
     } finally {
       saving.current = false;
-      setBusy(false);
     }
   }
   async function logout() {
@@ -143,5 +146,5 @@ export function useLibrary(share?: string) {
     window.addEventListener("storage", reload);
     return () => window.removeEventListener("storage", reload);
   }, [share]);
-  return { state, save, logout, offline, busy, failure };
+  return { state, save, logout, offline, failure };
 }

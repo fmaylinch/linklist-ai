@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   changeTag,
+  deleteTag,
   librarySchema,
   match,
   shared,
@@ -48,10 +49,51 @@ test("public projections return only matches and their tags. Removing the token 
   );
   assert.deepEqual(result.filters, []);
   assert.doesNotMatch(JSON.stringify(result), /Radiohead|film/);
-  lib.filters[0].favorites = true;
-  assert.equal(shared(lib, key).library.items.length, 0);
   lib.filters[0].token = null;
   assert.equal(shared(lib, key), null);
+});
+test("legacy favorite flags disappear and old restricted links never broaden", () => {
+  const lib = sample();
+  const restricted = crypto.randomUUID(),
+    ordinary = crypto.randomUUID();
+  lib.items[0].favorite = true;
+  Object.assign(lib.filters[0], { favorites: true, token: restricted });
+  Object.assign(lib.filters[1], { favorites: false, token: ordinary });
+  const next = librarySchema.parse(lib);
+  assert.equal(shared(next, restricted), null);
+  assert.equal(next.filters[0].query, ".music .cd");
+  assert.equal(shared(next, ordinary).library.items.length, 2);
+  assert.doesNotMatch(JSON.stringify(next), /"favorites?":/);
+  assert.equal(match(lib.items[0], "favorite"), false);
+  assert.deepEqual(librarySchema.parse(next), next);
+});
+test("tag deletion affects only exact terms, preserves items and disables expanded public filters", () => {
+  const lib = sample();
+  const [mixed, only, unrelated] = lib.filters;
+  mixed.query = ".CD  soft .cd .music";
+  only.query = ".cd";
+  unrelated.query = ".cds cd";
+  for (const f of lib.filters) f.token = crypto.randomUUID();
+  const { library, ...impact } = deleteTag(lib, "cd");
+  assert.deepEqual(impact, { items: 1, filters: 2, removed: 1, links: 2 });
+  assert.ok(librarySchema.safeParse(library).success);
+  assert.deepEqual(
+    library.items.map((i) => i.id),
+    lib.items.map((i) => i.id),
+  );
+  assert.deepEqual(library.items[0].tags, ["music"]);
+  assert.equal(
+    library.tags.some((t) => t.name === "cd"),
+    false,
+  );
+  assert.deepEqual(library.filters, [
+    { ...mixed, query: "soft .music", token: null },
+    unrelated,
+  ]);
+  assert.equal(shared(library, mixed.token), null);
+  assert.equal(shared(library, only.token), null);
+  assert.ok(shared(library, unrelated.token));
+  assert.equal(lib.items[0].tags.includes("cd"), true);
 });
 test("score normalization excludes invalid or absent values", () => {
   for (const [input, max, score] of [

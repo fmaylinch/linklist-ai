@@ -1,5 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
+import manifest from "../package.json" with { type: "json" };
+const { version } = manifest;
 
 test("guest library, motion, filtering, custom tags and offline reload", async ({
   page,
@@ -8,12 +10,16 @@ test("guest library, motion, filtering, custom tags and offline reload", async (
   page.on("pageerror", (err) => console.error(err));
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await expect(page.locator(".authBox .brand small")).toHaveText("v" + version);
   await page.screenshot({ path: "test-results/sign-in.png" });
   await page.getByText("Explore demo").click();
   await expect(page.locator("article")).toHaveCount(6);
+  await expect(page.locator("aside .brand small")).toHaveText("v" + version);
+  await expect(page.getByRole("button", { name: /favorite/i })).toHaveCount(0);
   await page.screenshot({ path: "test-results/library.png", fullPage: true });
   await page.getByText("In Rainbows", { exact: true }).click();
   await expect(page.getByRole("dialog")).toContainText("Spotify");
+  await expect(page.getByRole("button", { name: /favorite/i })).toHaveCount(0);
   await page.waitForTimeout(600);
   await page.screenshot({ path: "test-results/detail.png" });
   await page.getByRole("button", { name: "Back to items" }).click();
@@ -30,6 +36,7 @@ test("guest library, motion, filtering, custom tags and offline reload", async (
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: "dark" });
   await page.waitForTimeout(500);
+  await expect(page.locator("header .brand small")).toBeVisible();
   await page.screenshot({ path: "test-results/mobile.png", fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,
@@ -40,6 +47,42 @@ test("guest library, motion, filtering, custom tags and offline reload", async (
   await expect(page.locator("article")).toHaveCount(6);
   await input.fill(".disc");
   await expect(page.locator("article")).toHaveCount(1);
+});
+
+test("cancel and confirm tag deletion on mobile, keeping items and cleaning up filters", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 350, height: 780 });
+  await page.goto("/");
+  await page.getByText("Explore demo").click();
+  const menu = page.getByRole("button", { name: "Open menu" });
+  const input = page.getByPlaceholder("Filter by keyword or .tag");
+  await menu.click();
+  await page.getByText("Movie night", { exact: true }).click();
+  await expect(input).toHaveValue(".film");
+  await menu.click();
+  await page.getByRole("button", { name: "Edit film", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const remove = dialog.getByRole("button", { name: "Delete tag" });
+  await remove.click();
+  await expect(dialog).toContainText("2 items and 1 saved filter");
+  await expect(dialog).toContainText("1 filter will be empty");
+  await page.screenshot({ path: "test-results/delete-tag.png" });
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog.getByLabel("Tag name")).toHaveValue("film");
+  await remove.click();
+  await remove.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(input).toHaveValue("");
+  await expect(page.locator("article")).toHaveCount(6);
+  await page.reload();
+  await menu.click();
+  await expect(page.getByText("Movie night", { exact: true })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Edit film", exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "New tag" }).click();
+  await expect(remove).toHaveCount(0);
 });
 
 test("private accounts, edits, conflict handling and revocable public links", async ({
@@ -175,6 +218,22 @@ test("private accounts, edits, conflict handling and revocable public links", as
     .click();
   await expect(dialog).toHaveCount(0);
   await visitor.reload();
+  await expect(visitor.getByText(/no longer available/)).toBeVisible();
+  await page.getByRole("button", { name: "Manage Albums" }).click();
+  await dialog.getByText("Public link").click();
+  await dialog.getByText("Save and share").click();
+  const newURL = await dialog.getByLabel("Public URL").inputValue();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Edit music", exact: true }).click();
+  const remove = dialog.getByRole("button", { name: "Delete tag" });
+  await remove.click();
+  await expect(dialog).toContainText("1 public link will stop working");
+  await remove.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByPlaceholder("Filter by keyword or .tag")).toHaveValue(
+    "1999-02",
+  );
+  await visitor.goto(newURL);
   await expect(visitor.getByText(/no longer available/)).toBeVisible();
   await visitor.close();
   await page.context().setOffline(true);

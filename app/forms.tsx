@@ -16,6 +16,7 @@ import {
   itemDate,
   normalizeTag,
   changeTag,
+  deleteTag,
   librarySchema,
   withItem,
   type Library,
@@ -76,7 +77,7 @@ export function Account({
           <h1>{signUp ? "Create account" : "Sign in"}</h1>
           <p>
             {signUp
-              ? "Start a private library for your favorite links."
+              ? "Start a private library for your links."
               : "Access your library across devices."}
           </p>
         </div>
@@ -150,11 +151,83 @@ export function TagForm({
   close,
   tag,
   after,
-}: { tag?: Tag; after: (name: string) => void } & Editor) {
+}: { tag?: Tag; after: (name?: string) => void } & Editor) {
+  const [confirming, setConfirming] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [name, set] = useState(tag?.name ?? ""),
     [color, paint] = useState(tag?.color),
     [icon, pick] = useState(tag?.icon),
     [error, fail] = useState("");
+  async function commit(next: Library, value?: string) {
+    setSaving(true);
+    try {
+      await save(next);
+      after(value);
+      close();
+    } catch (err) {
+      fail(errorText(err));
+      setSaving(false);
+    }
+  }
+  if (tag && confirming) {
+    const { library, items, filters, removed, links } = deleteTag(
+      lib,
+      tag.name,
+    );
+    return (
+      <div className="settings">
+        <div role="alert" className="tagImpact">
+          <h3>Delete “{tag.name}”?</h3>
+          <p>
+            This removes the tag from {items} {items === 1 ? "item" : "items"}{" "}
+            and {filters} saved {filters === 1 ? "filter" : "filters"}. All
+            items will stay in your library.
+          </p>
+          {removed > 0 && (
+            <p>
+              {removed}{" "}
+              {removed === 1
+                ? "filter will be empty and will be deleted."
+                : "filters will be empty and will be deleted."}
+            </p>
+          )}
+          {links > 0 && (
+            <p>
+              {links} public{" "}
+              {links === 1
+                ? "link will stop working."
+                : "links will stop working."}{" "}
+              You can share the remaining filters again after reviewing them.
+            </p>
+          )}
+        </div>
+        <Failure message={error} />
+        <div className="row between wrap">
+          <button
+            type="button"
+            className="soft"
+            autoFocus
+            disabled={saving}
+            onClick={() => {
+              fail("");
+              setConfirming(false);
+            }}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="danger"
+            disabled={saving}
+            onClick={() => commit(library)}
+          >
+            <Trash2 size={17} />
+            {saving ? "Deleting…" : "Delete tag"}
+          </button>
+        </div>
+      </div>
+    );
+  }
   return (
     <form
       onSubmit={async (e) => {
@@ -165,13 +238,10 @@ export function TagForm({
           lib.tags.some((t) => t.name === value && t.name !== tag?.name)
         )
           return fail("Use a unique tag name.");
-        try {
-          await save(changeTag(lib, { name: value, color, icon }, tag?.name));
-          after(value);
-          close();
-        } catch (err) {
-          fail(errorText(err));
-        }
+        await commit(
+          changeTag(lib, { name: value, color, icon }, tag?.name),
+          value,
+        );
       }}
     >
       <label>
@@ -246,7 +316,25 @@ export function TagForm({
         })}
       </div>
       <Failure message={error} />
-      <button className="primary">Save tag</button>
+      <div className="row between wrap">
+        {tag && (
+          <button
+            type="button"
+            className="danger"
+            disabled={saving}
+            onClick={() => {
+              fail("");
+              setConfirming(true);
+            }}
+          >
+            <Trash2 size={17} />
+            Delete tag
+          </button>
+        )}
+        <button className={"primary" + (tag ? "" : " grow")} disabled={saving}>
+          Save tag
+        </button>
+      </div>
     </form>
   );
 }
@@ -256,14 +344,12 @@ export function FilterForm({
   close,
   filter,
   query,
-  favorites,
   guest,
   login,
   apply,
 }: Editor & {
   filter?: Saved;
   query: string;
-  favorites: boolean;
   guest: boolean;
   login: () => void;
   apply: (f?: Saved) => void;
@@ -277,7 +363,6 @@ export function FilterForm({
   const link = current?.token
     ? location.origin + "/share/" + current.token
     : "";
-  const only = current?.favorites ?? favorites;
   return (
     <form
       onSubmit={async (e) => {
@@ -289,7 +374,6 @@ export function FilterForm({
           name: name.trim(),
           query: value.trim(),
           token,
-          favorites: only,
         };
         try {
           await save({
@@ -316,7 +400,7 @@ export function FilterForm({
         />
       </label>
       <label>
-        Filter{only ? " in favorites" : ""}
+        Filter
         <input
           value={value}
           required
@@ -423,7 +507,6 @@ function fresh(url: string): Item {
     author: "",
     score: null,
     description: "",
-    favorite: false,
     tags: [],
     links: [{ name: "", url }],
     added: Date.now(),

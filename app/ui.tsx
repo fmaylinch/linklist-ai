@@ -34,6 +34,7 @@ import {
   Image as ImageIcon,
 } from "lucide-react";
 import { color, type Tag, type Item } from "../lib/model";
+import { version } from "../package.json";
 export const icons = {
   Music,
   Disc,
@@ -69,6 +70,7 @@ export function Brand() {
     <span className="brand">
       <Link2 />
       Linklist
+      <small>v{version}</small>
     </span>
   );
 }
