@@ -49,6 +49,61 @@ test("guest library, motion, filtering, custom tags and offline reload", async (
   await expect(page.locator("article")).toHaveCount(1);
 });
 
+test("single-column rows expand only their artwork and return to the same position", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByText("Explore demo").click();
+  await page.getByRole("button", { name: "List view" }).click();
+  const row = page.locator(".rows article").first();
+  const back = page.getByRole("button", { name: "Back to items" });
+  const groups: string[] = [];
+  await page.exposeFunction("recordGroup", (name: string) => groups.push(name));
+  await page.evaluate(() => {
+    document.addEventListener("animationstart", (event) => {
+      if (event.pseudoElement.startsWith("::view-transition-group(")) {
+        (
+          window as Window & { recordGroup?: (name: string) => void }
+        ).recordGroup?.(event.pseudoElement);
+      }
+    });
+  });
+  for (const width of [1240, 360]) {
+    await page.setViewportSize({ width, height: 820 });
+    const face = row.locator(".face");
+    const cover = row.locator(".cover");
+    await expect(face).toHaveCSS("min-height", "165px");
+    const bounds = await face.boundingBox();
+    const art = await cover.boundingBox();
+    const title = await row.getByRole("heading").boundingBox();
+    expect(art!.height).toBeGreaterThanOrEqual(165);
+    expect(art!.width).toBeLessThan(bounds!.width / 2);
+    expect(title!.y - bounds!.y).toBeLessThanOrEqual(18);
+    expect(title!.x).toBeGreaterThanOrEqual(art!.x + art!.width);
+    groups.length = 0;
+    await row.locator(".hit").click();
+    await expect(page.locator(".hero")).toHaveCSS(
+      "view-transition-name",
+      "list-cover",
+    );
+    await expect(page.locator("[data-moving]")).toHaveCount(0);
+    await back.click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.locator("[data-moving]")).toHaveCount(0);
+    expect(
+      groups.filter((name) => name === "::view-transition-group(list-cover)"),
+    ).toHaveLength(2);
+    expect(groups).not.toContain("::view-transition-group(item-score)");
+    expect(await cover.boundingBox()).toEqual(art);
+  }
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  groups.length = 0;
+  await row.locator(".hit").click();
+  await back.click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(groups).toEqual([]);
+});
+
 test("cancel and confirm tag deletion on mobile, keeping items and cleaning up filters", async ({
   page,
 }) => {
@@ -138,8 +193,13 @@ test("private accounts, edits, conflict handling and revocable public links", as
   await page.getByLabel("Date", { exact: true }).fill("1999-02-18");
   await page.getByText("Save item", { exact: true }).click();
   await expect(page.locator("article")).toHaveCount(1);
-  await expect(page.locator("article")).toContainText("1999");
+  await expect(page.locator("article")).not.toContainText("1999");
+  await page.getByRole("button", { name: "List view" }).click();
+  await expect(page.locator("article")).not.toContainText("1999");
   await page.getByRole("button", { name: "Album", exact: true }).click();
+  await expect(page.getByRole("dialog").locator("time")).toHaveText(
+    "1999-02-18",
+  );
   await page.getByRole("button", { name: "Edit item" }).click();
   await page.route("**/api/import", (route) =>
     route.fulfill({

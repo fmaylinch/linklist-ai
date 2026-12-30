@@ -525,13 +525,7 @@ export default function Library({ share }: { share?: string }) {
                         {item.title}
                       </button>
                     </h2>
-                    {(item.author || item.date) && (
-                      <p>
-                        {[item.author, item.date?.slice(0, 4)]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </p>
-                    )}
+                    {item.author && <p>{item.author}</p>}
                     {chips(item)}
                   </div>
                 </div>
