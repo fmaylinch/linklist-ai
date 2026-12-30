@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-export const iconNames = [
+import { names } from "./generated-icons/names.ts";
+export const shortcuts = [
   "Music",
   "Disc",
   "Vinyl",
@@ -30,6 +31,8 @@ export const iconNames = [
   "Sparkles",
   "Layers",
 ] as const;
+// Older libraries also use Lucide aliases (Music, Podcast) and Vinyl.
+const validIcons = new Set([...names, ...shortcuts]);
 const tagName = z.string().regex(/^[\p{L}\p{M}\p{N}_+-]{1,48}$/u);
 const tagSchema = z.object({
   name: tagName,
@@ -37,7 +40,10 @@ const tagSchema = z.object({
     .string()
     .regex(/^#[0-9a-f]{6}$/i)
     .optional(),
-  icon: z.enum(iconNames).optional(),
+  icon: z
+    .string()
+    .refine((name) => validIcons.has(name))
+    .optional(),
 });
 const url = z
   .string()

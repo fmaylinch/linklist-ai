@@ -12,7 +12,6 @@ import {
   EyeOff,
 } from "lucide-react";
 import {
-  iconNames,
   itemDate,
   normalizeTag,
   changeTag,
@@ -24,7 +23,8 @@ import {
   type Item,
   type Saved,
 } from "../lib/model";
-import { icons, Mark, Cover, errorText } from "./ui";
+import { IconPicker } from "./icon-picker";
+import { Mark, Cover, errorText } from "./ui";
 import { request } from "./storage";
 type Editor = {
   lib: Library;
@@ -288,33 +288,7 @@ export function TagForm({
           onChange={(e) => paint(e.target.value)}
         />
       </div>
-      <div className="row between">
-        <strong>Icon</strong>
-        <button
-          className="textBtn"
-          type="button"
-          onClick={() => pick(undefined)}
-        >
-          Use name only
-        </button>
-      </div>
-      <div className="glyphs">
-        {iconNames.map((n) => {
-          const Glyph = icons[n];
-          return (
-            <button
-              key={n}
-              type="button"
-              aria-label={n}
-              title={n}
-              className={icon === n ? "chosen" : ""}
-              onClick={() => pick(n)}
-            >
-              <Glyph size={20} />
-            </button>
-          );
-        })}
-      </div>
+      <IconPicker icon={icon} pick={pick} />
       <Failure message={error} />
       <div className="row between wrap">
         {tag && (

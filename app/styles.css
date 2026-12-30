@@ -747,6 +747,17 @@ input[type="color"] {
   width: 32px;
   cursor: pointer;
 }
+.iconPicker {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.iconPicker .square {
+  background: var(--soft);
+}
+.iconPicker .square:disabled {
+  opacity: 0.4;
+}
 .glyphs {
   display: grid;
   grid-template-columns: repeat(7, 1fr);

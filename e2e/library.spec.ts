@@ -331,3 +331,53 @@ test("private accounts, edits, conflict handling and revocable public links", as
   await page.reload();
   await expect(page.getByText("Album", { exact: true })).toBeVisible();
 });
+
+test("browse and search icons, save a color and restore name-only tags", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/");
+  await page.getByText("Explore demo").click();
+  const edit = page.getByRole("button", { name: "Edit music", exact: true });
+  await edit.click();
+  const dialog = page.getByRole("dialog");
+  const glyphs = dialog.locator(".glyphs");
+  await dialog.getByLabel("Next icons").click();
+  await expect(
+    glyphs.getByRole("button", { name: "A Arrow Down" }),
+  ).toBeVisible();
+  await expect(glyphs.locator("svg")).toHaveCount(28);
+  await dialog.getByLabel("Previous icons").click();
+  await expect(
+    glyphs.getByRole("button", { name: "Music", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  const search = dialog.getByLabel("Search icons");
+  await search.fill("unknown-icon-xyz");
+  await expect(dialog.getByText("No icons found")).toBeVisible();
+  await search.fill("travel");
+  const plane = glyphs.getByRole("button", { name: "Plane", exact: true });
+  await expect(plane.locator("svg")).toBeVisible();
+  await plane.click();
+  await dialog.getByLabel("#ff7b71").click();
+  await expect(dialog.locator(".pill .lucide-plane")).toHaveCSS(
+    "color",
+    "rgb(255, 123, 113)",
+  );
+  await page.screenshot({ path: "test-results/icon-picker.png" });
+  await dialog.getByRole("button", { name: "Save tag" }).click();
+  const tag = page
+    .locator("article")
+    .first()
+    .getByRole("button", { name: "Filter by music" });
+  await expect(tag.locator(".lucide-plane")).toBeVisible();
+  await page.reload();
+  await expect(tag.locator(".lucide-plane")).toBeVisible();
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  await context.setOffline(true);
+  await page.reload();
+  await expect(tag.locator(".lucide-plane")).toBeVisible();
+  await edit.click();
+  await dialog.getByText("Use name only").click();
+  await dialog.getByRole("button", { name: "Save tag" }).click();
+  await expect(tag).toHaveText("music");
+});

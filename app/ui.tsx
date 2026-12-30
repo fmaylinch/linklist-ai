@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
+  type LucideIcon,
   Music,
   Disc,
   Disc3,
@@ -35,36 +36,83 @@ import {
 } from "lucide-react";
 import { color, type Tag, type Item } from "../lib/model";
 import { version } from "../package.json";
-export const icons = {
-  Music,
-  Disc,
-  Vinyl: Disc3,
-  Film,
-  Book,
-  Globe,
-  Headphones,
-  Camera,
-  Palette,
-  Heart,
-  Star,
-  Gamepad,
-  Tv,
-  Guitar,
-  Mic,
-  Code,
-  Bookmark,
-  Coffee,
-  Map: MapIcon,
-  Newspaper,
-  ShoppingBag,
-  Utensils,
-  Podcast,
-  Monitor,
-  Radio,
-  Zap,
-  Sparkles,
-  Layers,
-};
+import { names, pageSize } from "../lib/generated-icons/names";
+import { loaders } from "../lib/generated-icons/loaders";
+
+const icons = new Map<string, LucideIcon>(
+  Object.entries({
+    Music,
+    Disc,
+    Vinyl: Disc3,
+    Film,
+    Book,
+    Globe,
+    Headphones,
+    Camera,
+    Palette,
+    Heart,
+    Star,
+    Gamepad,
+    Tv,
+    Guitar,
+    Mic,
+    Code,
+    Bookmark,
+    Coffee,
+    Map: MapIcon,
+    Newspaper,
+    ShoppingBag,
+    Utensils,
+    Podcast,
+    Monitor,
+    Radio,
+    Zap,
+    Sparkles,
+    Layers,
+  }),
+);
+const loaderFor = new Map(
+  names.map((name, i) => [name, loaders[Math.floor(i / pageSize)]]),
+);
+
+export function TagIcon({
+  name,
+  size,
+  fallback,
+}: {
+  name: string;
+  size: number;
+  fallback?: ReactNode;
+}) {
+  const [loaded, setLoaded] = useState<{ name: string; glyph: LucideIcon }>();
+  const Glyph =
+    icons.get(name) ?? (loaded?.name === name ? loaded.glyph : undefined);
+  useEffect(() => {
+    const load = loaderFor.get(name);
+    if (Glyph || !load) return;
+    let active = true;
+    const show = () => {
+      load()
+        .then((pack) => {
+          if (active) setLoaded({ name, glyph: pack[name] });
+        })
+        .catch(() => {
+          // Retain the tag label when a new icon isn't cached offline.
+        });
+    };
+    show();
+    window.addEventListener("online", show);
+    return () => {
+      active = false;
+      window.removeEventListener("online", show);
+    };
+  }, [name, Glyph]);
+  return Glyph ? (
+    <Glyph size={size} />
+  ) : (
+    (fallback ?? <span style={{ width: size, height: size }} />)
+  );
+}
 export function Brand() {
   return (
     <span className="brand">
@@ -81,15 +129,23 @@ export function Mark({
   tag: Tag;
   compact?: boolean;
 }) {
-  const Glyph = tag.icon ? icons[tag.icon] : null;
+  const label = (
+    <span style={{ color: compact ? tag.color : "var(--ink)" }}>
+      {tag.name}
+    </span>
+  );
   return (
     <span className="mark" style={{ color: tag.color }}>
-      {Glyph ? <Glyph size={compact ? 17 : 18} /> : !compact ? <i /> : null}
-      {(!Glyph || !compact) && (
-        <span style={{ color: compact ? tag.color : "var(--ink)" }}>
-          {tag.name}
-        </span>
-      )}
+      {tag.icon ? (
+        <TagIcon
+          name={tag.icon}
+          size={compact ? 17 : 18}
+          fallback={compact ? label : undefined}
+        />
+      ) : !compact ? (
+        <i />
+      ) : null}
+      {(!tag.icon || !compact) && label}
     </span>
   );
 }
