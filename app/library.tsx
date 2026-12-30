@@ -27,6 +27,7 @@ import {
   UserRound,
   X,
 } from "lucide-react";
+import { Welcome } from "./welcome";
 import { match, type Item, type Saved, type Tag } from "../lib/model";
 import { useLibrary } from "./storage";
 import { Brand, Cover, Mark, Meter, Modal, errorText } from "./ui";
@@ -49,23 +50,26 @@ export default function Library({ share }: { share?: string }) {
     [sort, order] = useState("Recently added");
   const [theme, paint] = useState("system"),
     [error, fail] = useState("");
+  const [demo, setDemo] = useState(false);
   const [incoming, setIncoming] = useState("");
   useEffect(() => {
-    if (share) return;
+    if (share || !state) return;
+    setDemo(sessionStorage.getItem("demo") === "1");
     const params = new URLSearchParams(location.search);
     const source =
       params.get("url") ||
       params.get("text") ||
       sessionStorage.getItem("incoming") ||
       "";
-    sessionStorage.removeItem("incoming");
+    if (state?.user) sessionStorage.removeItem("incoming");
     const url = source.match(/https?:\/\/[^\s]+/i)?.[0];
     if (url) {
+      if (!state?.user) sessionStorage.setItem("incoming", url);
       setIncoming(url);
       show("item");
       history.replaceState(null, "", "/");
     }
-  }, [share]);
+  }, [share, state?.user?.id, !!state]);
   const input = useRef<HTMLInputElement>(null);
   const hold = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const held = useRef(false);
@@ -140,6 +144,16 @@ export default function Library({ share }: { share?: string }) {
     );
   const { library: lib, user } = state;
   const guest = !user && !share;
+  if (guest && !demo && !offline)
+    return (
+      <Welcome
+        available={!!state.configured}
+        explore={() => {
+          sessionStorage.setItem("demo", "1");
+          setDemo(true);
+        }}
+      />
+    );
   const tags = new Map(lib.tags.map((t) => [t.name, t]));
   const counts = new Map<string, number>();
   lib.items.forEach((i) =>
@@ -187,6 +201,7 @@ export default function Library({ share }: { share?: string }) {
     fail("");
   }
   function login() {
+    menu(false);
     show("login");
   }
   function editItem(i?: Item) {
@@ -399,11 +414,6 @@ export default function Library({ share }: { share?: string }) {
               </span>
               <ChevronDown size={16} />
             </button>
-            {guest && (
-              <button onClick={login} className="textBtn">
-                Sign in
-              </button>
-            )}
           </div>
         </aside>
         <main className="collection">
@@ -418,6 +428,11 @@ export default function Library({ share }: { share?: string }) {
               <h1>{heading}</h1>
               <span>{results.length}</span>
             </div>
+            {guest && (
+              <button className="textBtn quickSignIn" onClick={login}>
+                Sign in
+              </button>
+            )}
             {!share ? (
               <button className="primary" onClick={() => editItem()}>
                 <Plus />
@@ -652,7 +667,16 @@ export default function Library({ share }: { share?: string }) {
             close={close}
           >
             {panel === "login" ? (
-              <Account />
+              offline ? (
+                <p className="hint">Reconnect to sign in.</p>
+              ) : state.configured ? (
+                <Account />
+              ) : (
+                <p className="hint">
+                  Sign-in is unavailable while the database is being connected.
+                  The demo keeps changes in this browser.
+                </p>
+              )
             ) : panel === "item" ? (
               <ItemForm
                 {...editor}

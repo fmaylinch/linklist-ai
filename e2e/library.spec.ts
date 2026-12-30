@@ -7,6 +7,9 @@ test("guest library, motion, filtering, custom tags and offline reload", async (
 }) => {
   page.on("pageerror", (err) => console.error(err));
   await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await page.screenshot({ path: "test-results/sign-in.png" });
+  await page.getByText("Explore demo").click();
   await expect(page.locator("article")).toHaveCount(6);
   await page.screenshot({ path: "test-results/library.png", fullPage: true });
   await page.getByText("In Rainbows", { exact: true }).click();
@@ -46,8 +49,7 @@ test("private accounts, edits, conflict handling and revocable public links", as
   const email = randomUUID() + "@example.com";
   const password = randomUUID();
   await page.goto("/");
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await page.getByText("New here? Create account").click();
+  await page.getByRole("button", { name: /New to Linklist/ }).click();
   await page.getByLabel("Name", { exact: true }).fill("Reader");
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
@@ -125,9 +127,24 @@ test("private accounts, edits, conflict handling and revocable public links", as
   await page.reload();
   await page.getByRole("button", { name: "Account and appearance" }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page.getByText("Guest library")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   await page.context().setOffline(true);
   await page.reload();
   await expect(page.locator("article")).toHaveCount(6);
   await expect(page.getByText("Album", { exact: true })).toHaveCount(0);
+  await page.context().setOffline(false);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await page.screenshot({ path: "test-results/sign-in-mobile.png" });
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(randomUUID());
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByText("Album", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Album", { exact: true })).toBeVisible();
 });

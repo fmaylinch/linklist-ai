@@ -8,6 +8,8 @@ import {
   Copy,
   Trash2,
   ArrowRight,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import {
   iconNames,
@@ -30,7 +32,14 @@ type Editor = {
 function Failure({ message }: { message: string }) {
   return message ? <p role="alert">{message}</p> : null;
 }
-export function Account({ start = false }: { start?: boolean }) {
+export function Account({
+  start = false,
+  landing = false,
+}: {
+  start?: boolean;
+  landing?: boolean;
+}) {
+  const [visible, reveal] = useState(false);
   const [signUp, toggle] = useState(start),
     [error, set] = useState(""),
     [busy, wait] = useState(false);
@@ -47,6 +56,12 @@ export function Account({ start = false }: { start?: boolean }) {
             "POST",
             fields,
           );
+          const session = await request("auth/get-session");
+          if (!session?.user)
+            throw Error(
+              "No active session. Check that cookies are enabled and sign in again.",
+            );
+          sessionStorage.removeItem("demo");
           localStorage.setItem("linklist-auth", String(Date.now()));
           location.reload();
         } catch (err) {
@@ -55,10 +70,21 @@ export function Account({ start = false }: { start?: boolean }) {
         }
       }}
     >
-      <p className="hint">
-        Your account has its own private library. The sample collection stays on
-        this device.
-      </p>
+      {landing ? (
+        <div className="authTitle">
+          <h1>{signUp ? "Create account" : "Sign in"}</h1>
+          <p>
+            {signUp
+              ? "Start a private library for your favorite links."
+              : "Access your library across devices."}
+          </p>
+        </div>
+      ) : (
+        <p className="hint">
+          Your account has its own private library. Demo items stay on this
+          device.
+        </p>
+      )}
       {signUp && (
         <label>
           Name
@@ -71,15 +97,29 @@ export function Account({ start = false }: { start?: boolean }) {
       </label>
       <label>
         Password
-        <input
-          type="password"
-          name="password"
-          autoComplete={signUp ? "new-password" : "current-password"}
-          minLength={8}
-          required
-          placeholder="At least 8 characters"
-        />
+        <span className="passwordField">
+          <input
+            type={visible ? "text" : "password"}
+            maxLength={128}
+            name="password"
+            autoComplete={signUp ? "new-password" : "current-password"}
+            minLength={8}
+            required
+            placeholder={
+              signUp ? "At least 8 characters" : "Enter your password"
+            }
+          />
+        </span>
       </label>
+      <button
+        type="button"
+        className="togglePassword"
+        aria-pressed={visible}
+        onClick={() => reveal(!visible)}
+      >
+        {visible ? <EyeOff size={16} /> : <Eye size={16} />}
+        {visible ? "Hide password" : "Show password"}
+      </button>
       <Failure message={error} />
       <button className="primary" disabled={busy}>
         {signUp ? "Create account" : "Sign in"}
@@ -88,12 +128,17 @@ export function Account({ start = false }: { start?: boolean }) {
       <button
         type="button"
         className="textBtn"
+        disabled={busy}
         onClick={() => {
+          reveal(false);
           toggle(!signUp);
           set("");
         }}
       >
-        {signUp ? "Already registered? Sign in" : "New here? Create account"}
+        <span className="hint">
+          {signUp ? "Already registered?" : "New to Linklist?"}
+        </span>{" "}
+        {signUp ? "Sign in" : "Create account"}
       </button>
     </form>
   );

@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open [localhost:3000](http://localhost:3000). The guest library contains six examples and keeps changes in the current browser. Sign in or create an account to start a separate private library with server storage, link imports and public sharing. Guest cards do not transfer into your account.
+Open [localhost:3000](http://localhost:3000). Choose **Create account** to register with a name, email and password, or sign in to your existing private library. Use the avatar menu to sign out. **Explore demo** opens a separate browser-only library with six examples. Signing in leaves demo cards on that device. Public filter URLs open without a login.
 
 Local development uses Node's built-in SQLite and a generated Better Auth secret under the ignored `.local/` directory. To use Neon, set both `DATABASE_URL` and `BETTER_AUTH_SECRET` in `.env.local`. Use a separate development branch. Keep `.neon` and `.env.local` out of Git. The existing `neon.ts` policy gives new non-default Neon branches a seven-day lifetime.
 

@@ -9,6 +9,7 @@ type Snapshot = {
   version: number;
   user: User | null;
   sharedName?: string;
+  configured?: boolean;
 };
 const storage = new Dexie("linklist");
 storage.version(1).stores({ snapshots: "key" });
@@ -59,9 +60,14 @@ export function useLibrary(share?: string) {
           await cache.delete("signed-in").catch(() => {});
           const guest = await cache.get("guest").catch(() => null);
           if (active)
-            set(
-              guest?.snapshot ?? { library: sample(), version: 0, user: null },
-            );
+            set({
+              ...(guest?.snapshot ?? {
+                library: sample(),
+                version: 0,
+                user: null,
+              }),
+              configured: result.configured,
+            });
         }
         setOffline(false);
       } catch (e) {
@@ -76,6 +82,11 @@ export function useLibrary(share?: string) {
       }
     }
     void load();
+    // Refresh when the browser restores a tab that may predate sign-out.
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted && !share) location.reload();
+    };
+    window.addEventListener("pageshow", restore);
     const disconnect = () => setOffline(true);
     const reconnect = () => {
       if (!saving.current) void load();
@@ -90,6 +101,7 @@ export function useLibrary(share?: string) {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
     return () => {
       active = false;
+      window.removeEventListener("pageshow", restore);
       window.removeEventListener("online", reconnect);
       window.removeEventListener("offline", disconnect);
     };
@@ -118,8 +130,9 @@ export function useLibrary(share?: string) {
     }
   }
   async function logout() {
-    await cache.delete("signed-in");
     await request("auth/sign-out", "POST", {});
+    await cache.delete("signed-in").catch(() => {});
+    sessionStorage.removeItem("demo");
     localStorage.setItem("linklist-auth", String(Date.now()));
     location.replace("/");
   }
