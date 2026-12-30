@@ -78,7 +78,10 @@ test("single-column rows expand only their artwork and return to the same positi
     const title = await row.getByRole("heading").boundingBox();
     expect(art!.height).toBeGreaterThanOrEqual(165);
     expect(art!.width).toBeLessThan(bounds!.width / 2);
-    expect(title!.y - bounds!.y).toBeLessThanOrEqual(18);
+    const chips = await row.locator(".chips").boundingBox();
+    expect(bounds!.y + bounds!.height - (chips!.y + chips!.height)).toBeCloseTo(
+      16,
+    );
     expect(title!.x).toBeGreaterThanOrEqual(art!.x + art!.width);
     groups.length = 0;
     await row.locator(".hit").click();

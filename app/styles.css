@@ -612,7 +612,7 @@ kbd {
   min-height: 165px;
   background: var(--panel);
   color: var(--ink);
-  align-items: flex-start;
+  align-items: flex-end;
 }
 .rows .cover {
   width: var(--art-width);
