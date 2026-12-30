@@ -64,6 +64,24 @@ test("private accounts, edits, conflict handling and revocable public links", as
     });
     expect((await result.json()).title).toBe("Example Domain");
   }
+  if (process.env.LIVE_MOVIES) {
+    test.slow();
+    for (const url of [
+      "https://m.filmaffinity.com/uk/film119235.html",
+      "https://letterboxd.com/film/wildwood-2026/",
+      "https://m.imdb.com/title/tt2056785/",
+    ]) {
+      const result = await page.request.post("/api/import", { data: { url } });
+      expect(await result.json(), url).toMatchObject({
+        title: "Wildwood",
+        author: "Travis Knight",
+        date: expect.stringMatching(/^2026/),
+        image: expect.stringMatching(/^https:/),
+        description: expect.stringMatching(/Prue/),
+        tags: expect.arrayContaining(["film", "animation"]),
+      });
+    }
+  }
   await page.getByText("Add link", { exact: true }).click();
   await page
     .getByLabel("Link", { exact: true })
@@ -71,13 +89,48 @@ test("private accounts, edits, conflict handling and revocable public links", as
   await page.getByText("Enter details manually").click();
   await page.getByLabel("Title", { exact: true }).fill("Album");
   await page.getByLabel("Tags", { exact: true }).fill("music, cd");
+  await page.getByLabel("Date", { exact: true }).fill("1999-02-29");
+  await page.getByText("Save item", { exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("valid date");
+  await page.getByLabel("Date", { exact: true }).fill("1999-02-18");
   await page.getByText("Save item", { exact: true }).click();
   await expect(page.locator("article")).toHaveCount(1);
+  await expect(page.locator("article")).toContainText("1999");
+  await page.getByRole("button", { name: "Album", exact: true }).click();
+  await page.getByRole("button", { name: "Edit item" }).click();
+  await page.route("**/api/import", (route) =>
+    route.fulfill({
+      json: {
+        title: "Other title",
+        date: "1998",
+        author: "Artist",
+        tags: ["cd", "rock"],
+        description: "Studio album",
+        image: "",
+        score: 83,
+      },
+    }),
+  );
+  await page.getByRole("button", { name: "Fill missing details" }).click();
+  await expect(page.getByLabel("Author, artist or director")).toHaveValue(
+    "Artist",
+  );
+  await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Album");
+  await expect(page.getByLabel("Date", { exact: true })).toHaveValue(
+    "1999-02-18",
+  );
+  await expect(page.getByLabel("Tags", { exact: true })).toHaveValue(
+    "music, cd, rock",
+  );
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   const stale = await page.request.put("/api/library", {
     data: { ...original, owner: original.user.id },
   });
   expect(stale.status()).toBe(409);
-  await page.getByPlaceholder("Filter by keyword or .tag").fill(".music");
+  await page
+    .getByPlaceholder("Filter by keyword or .tag")
+    .fill("1999-02 .music");
   await page.getByRole("button", { name: "Save filter" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Name", { exact: true }).fill("Albums");
@@ -87,6 +140,10 @@ test("private accounts, edits, conflict handling and revocable public links", as
   const visitor = await browser.newPage();
   await visitor.goto(url);
   await expect(visitor.locator("article")).toHaveCount(1);
+  await visitor.getByRole("button", { name: "Album", exact: true }).click();
+  await expect(visitor.getByRole("dialog").locator("time")).toHaveText(
+    "1999-02-18",
+  );
   await expect(visitor.getByText("Add link")).toHaveCount(0);
   expect(
     (await visitor.request.put("/api/library", { data: original })).status(),
@@ -123,6 +180,10 @@ test("private accounts, edits, conflict handling and revocable public links", as
   await page.context().setOffline(true);
   await page.reload();
   await expect(page.getByText("Album", { exact: true })).toBeVisible();
+  await page
+    .getByPlaceholder("Filter by keyword or .tag")
+    .fill("1999-02-18 .rock");
+  await expect(page.locator("article")).toHaveCount(1);
   await page.context().setOffline(false);
   await page.reload();
   await page.getByRole("button", { name: "Account and appearance" }).click();

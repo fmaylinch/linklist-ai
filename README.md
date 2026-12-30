@@ -1,6 +1,6 @@
 # Linklist
 
-Save albums, movies, books and websites in a personal library. Each card can have multiple links, an optional score and tags with colors and Lucide icons.
+Save albums, movies, books and websites in a personal library. Each card can have multiple links, an optional date, a score and tags with colors and Lucide icons.
 
 ## Run locally
 
@@ -26,7 +26,9 @@ The native Git integration triggers deployments. Each push to `main` runs the te
 
 ## Using the library
 
-- **Add link** reads public HTML, Open Graph, JSON-LD and meta tags. Review the fields before saving. For sites that require login, block previews or render only with JavaScript, enter the details manually. Ratings use the declared scale when available. Without a scale the importer estimates a maximum of 5, 10 or 100. You can edit the final 0–100 value.
+- **Add link** reads Open Graph, JSON-LD and other page metadata. You can edit the results before saving. For an existing item, choose **Edit item** and **Fill missing details** to read its first link, keep populated fields and merge tags. If a site blocks previews or requires JavaScript, you can still enter details manually.
+- **Movie imports** use dedicated FilmAffinity, Letterboxd and IMDb importers. Directors appear in the author field and genres become tags. When an IMDb title page is blocked or incomplete, Linklist sends the public title ID to Cinemeta and checks the ID in its response. The original link stays on the item. Movie ratings are percentages of the maximum, so 4 out of 5 and 8 out of 10 both give 80. You can adjust the score.
+- **Date** accepts a year, year and month, or full date (`2026`, `2026-10`, `2026-10-23`). Different sources can list a premiere or local release. Cards show the year and the item view shows the full value. Sort by **Newest date** or search with a term like `2026-10 .film`. The date you added an item stays separate.
 - **Filter** with terms such as `soft cult .music .cd`. Each plain term must occur in a non-tag field. Dot terms match exact tags. All terms must match. Press `/` to focus the field. Tap a tag to toggle it. Edit tags from the sidebar, including the optional icon and color.
 - **Save filter** stores a private query by default. A public link exposes the current and future matches, including their descriptions and URLs. To revoke access, edit the filter, turn off Public link and save. Re-enabling creates a new URL. Visitors never receive the rest of the library.
 - **Appearance** in the account menu switches between system, light and dark. Open a card and use Back, Escape or a downward swipe on its artwork to return. The shared transition uses browser View Transitions when available and respects reduced motion.
@@ -44,4 +46,4 @@ npx playwright install chromium
 npm run e2e
 ```
 
-Playwright starts a production server on port 3100 using a separate test database. Set `CHROMIUM_PATH` for system Chromium. For Postgres testing set `LINKLIST_TEST_DB` to a disposable database and supply a test `BETTER_AUTH_SECRET`. Set `LIVE_IMPORT=1` for an additional example.com request. The importer validates DNS results and pins connections by default. Only enable `LINKLIST_TRUST_PROXY=1` for a trusted egress proxy that independently blocks private destinations. Leave it unset on Vercel.
+Playwright starts a production server on port 3100 using a separate test database. Set `CHROMIUM_PATH` for system Chromium. For Postgres testing set `LINKLIST_TEST_DB` to a disposable database and supply a test `BETTER_AUTH_SECRET`. Set `LIVE_IMPORT=1` for an additional example.com request. Set `LIVE_MOVIES=1` to check the three Wildwood links against the signed-in import API. The importer validates DNS results and pins connections by default. Only enable `LINKLIST_TRUST_PROXY=1` for a trusted egress proxy that independently blocks private destinations. Leave it unset on Vercel.

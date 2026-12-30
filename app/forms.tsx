@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import {
   iconNames,
+  itemDate,
   normalizeTag,
   changeTag,
   librarySchema,
@@ -404,6 +405,16 @@ export function FilterForm({
     </form>
   );
 }
+function parseTags(text: string) {
+  return [
+    ...new Set(
+      text
+        .split(/[\s,]+/)
+        .map(normalizeTag)
+        .filter(Boolean),
+    ),
+  ];
+}
 function fresh(url: string): Item {
   return {
     id: crypto.randomUUID(),
@@ -435,6 +446,8 @@ export function ItemForm({
   const form = useRef<HTMLFormElement>(null);
   const [draft, set] = useState(() => item ?? fresh(initialURL)),
     [expanded, show] = useState(!!item),
+    [notice, inform] = useState(""),
+    [reading, setReading] = useState(false),
     [busy, wait] = useState(false),
     [error, fail] = useState(""),
     [tagText, tags] = useState(draft.tags.join(", "));
@@ -442,42 +455,66 @@ export function ItemForm({
   function link(i: number, v: Partial<Item["links"][number]>) {
     patch({ links: draft.links.map((l, j) => (i === j ? { ...l, ...v } : l)) });
   }
+  async function importDetails() {
+    fail("");
+    inform("");
+    setReading(true);
+    try {
+      const data = await request("import", "POST", { url: draft.links[0].url });
+      set((prev) => ({
+        ...prev,
+        title: prev.title || data.title,
+        author: prev.author || data.author,
+        description: prev.description || data.description,
+        image: prev.image || data.image,
+        score: prev.score ?? data.score,
+        date: prev.date || data.date,
+      }));
+      tags((prev) =>
+        parseTags([prev, ...data.tags].join(", "))
+          .slice(0, 30)
+          .join(", "),
+      );
+      inform(
+        [
+          data.source && "Metadata from " + data.source + ".",
+          expanded &&
+            "Kept your entries and merged tags. Review before saving.",
+        ]
+          .filter(Boolean)
+          .join(" "),
+      );
+    } catch (err) {
+      fail(errorText(err));
+    } finally {
+      show(true);
+      setReading(false);
+    }
+  }
   async function submit() {
+    if (busy || reading) return;
+    if (!expanded) {
+      if (guest) show(true);
+      else await importDetails();
+      return;
+    }
     fail("");
     wait(true);
     try {
-      if (!expanded && guest) {
-        show(true);
-        return;
-      }
-      if (!expanded) {
-        const data = await request("import", "POST", {
-          url: draft.links[0].url,
-        });
-        patch(data);
-        tags(data.tags.join(", "));
-        show(true);
-      } else {
-        const entry = {
-          ...draft,
-          title: draft.title.trim(),
-          tags: [
-            ...new Set(
-              tagText
-                .split(/[\s,]+/)
-                .map(normalizeTag)
-                .filter(Boolean),
-            ),
-          ],
-        };
-        const next = withItem(lib, entry);
-        if (!librarySchema.safeParse(next).success)
-          throw Error(
-            "Check the URLs, title and tags. Use web links and at most 30 tags.",
-          );
-        await save(next);
-        close();
-      }
+      if (draft.date && !itemDate.safeParse(draft.date).success)
+        throw Error("Enter a valid date as YYYY, YYYY-MM or YYYY-MM-DD.");
+      const entry = {
+        ...draft,
+        title: draft.title.trim(),
+        tags: parseTags(tagText),
+      };
+      const next = withItem(lib, entry);
+      if (!librarySchema.safeParse(next).success)
+        throw Error(
+          "Check the URLs, title and tags. Use web links and at most 30 tags.",
+        );
+      await save(next);
+      close();
     } catch (err) {
       show(true);
       fail(errorText(err));
@@ -500,6 +537,7 @@ export function ItemForm({
           type="url"
           required
           pattern="https?://.+"
+          readOnly={reading}
           placeholder="https://…"
           value={draft.links[0].url}
           onChange={(e) => link(0, { url: e.target.value })}
@@ -521,17 +559,32 @@ export function ItemForm({
           to fetch page details and sync your library.
         </p>
       )}
+      {expanded && !guest && (
+        <button
+          type="button"
+          className="soft"
+          disabled={busy || reading || !draft.links[0].url}
+          onClick={importDetails}
+        >
+          {reading ? "Reading page…" : "Fill missing details"}
+        </button>
+      )}
+      {notice && (
+        <p className="hint" role="status">
+          {notice}
+        </p>
+      )}
       <Failure message={error} />
       {!expanded ? (
         <>
           {!guest && (
-            <button className="primary" disabled={busy}>
-              {busy ? "Reading page…" : "Import details"}
+            <button className="primary" disabled={reading}>
+              {reading ? "Reading page…" : "Import details"}
             </button>
           )}
           <button
             type="button"
-            disabled={busy}
+            disabled={reading}
             className={guest ? "primary" : "soft"}
             onClick={() => show(true)}
           >
@@ -560,7 +613,7 @@ export function ItemForm({
           </label>
           <div className="row">
             <label className="grow">
-              Author or artist
+              Author, artist or director
               <input
                 value={draft.author}
                 maxLength={180}
@@ -583,6 +636,15 @@ export function ItemForm({
               />
             </label>
           </div>
+          <label>
+            Date
+            <input
+              placeholder="YYYY, YYYY-MM or YYYY-MM-DD"
+              maxLength={10}
+              value={draft.date ?? ""}
+              onChange={(e) => patch({ date: e.target.value || undefined })}
+            />
+          </label>
           <label>
             Tags
             <input
@@ -670,7 +732,7 @@ export function ItemForm({
             <Plus size={16} />
             Another link
           </button>
-          <button className="primary" disabled={busy}>
+          <button className="primary" disabled={busy || reading}>
             {item ? "Save changes" : "Save item"}
           </button>
           {item && (

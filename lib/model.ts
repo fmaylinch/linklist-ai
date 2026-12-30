@@ -50,6 +50,11 @@ const url = z
       return false;
     }
   });
+// Preserve the precision supplied by the source, without inventing a day.
+export const itemDate = z.union([
+  z.string().regex(/^\d{4}(-(0[1-9]|1[0-2]))?$/),
+  z.iso.date(),
+]);
 const itemSchema = z.object({
   id: z.string().min(1).max(64),
   title: z.string().trim().min(1).max(256),
@@ -61,6 +66,7 @@ const itemSchema = z.object({
     z.string().regex(/^\/covers\/[0-5]\.webp$/),
   ]),
   score: z.number().int().min(0).max(100).nullable(),
+  date: itemDate.optional(),
   tags: z.array(tagName).max(30),
   favorite: z.boolean(),
   added: z.number().int(),
@@ -103,6 +109,7 @@ export function match(item: Item, query: string) {
     item.image,
     ...item.links.flatMap((l) => [l.name, l.url]),
     item.score?.toString() ?? "",
+    item.date ?? "",
     new Date(item.added).toJSON()?.slice(0, 10) ?? "",
     item.favorite ? "favorite" : "",
   ].map((s) => s.toLowerCase());

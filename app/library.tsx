@@ -168,7 +168,9 @@ export default function Library({ share }: { share?: string }) {
       ? a.title.localeCompare(b.title)
       : sort === "Highest score"
         ? (b.score ?? -1) - (a.score ?? -1)
-        : b.added - a.added,
+        : sort === "Newest date"
+          ? (b.date ?? "").localeCompare(a.date ?? "")
+          : b.added - a.added,
   );
   const heading =
     state.sharedName || active?.name || (favorites ? "Favorites" : "All items");
@@ -499,7 +501,12 @@ export default function Library({ share }: { share?: string }) {
                 value={sort}
                 onChange={(e) => order(e.target.value)}
               >
-                {["Recently added", "Title", "Highest score"].map((v) => (
+                {[
+                  "Recently added",
+                  "Newest date",
+                  "Title",
+                  "Highest score",
+                ].map((v) => (
                   <option key={v}>{v}</option>
                 ))}
               </select>
@@ -558,7 +565,13 @@ export default function Library({ share }: { share?: string }) {
                         {item.title}
                       </button>
                     </h2>
-                    {item.author && <p>{item.author}</p>}
+                    {(item.author || item.date) && (
+                      <p>
+                        {[item.author, item.date?.slice(0, 4)]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
+                    )}
                     {chips(item)}
                   </div>
                   {favorite(item)}
@@ -590,7 +603,13 @@ export default function Library({ share }: { share?: string }) {
               {favorite(detail)}
               <div className="copy">
                 <h2>{detail.title}</h2>
-                <p>{detail.author}</p>
+                <p>
+                  {detail.author}
+                  {detail.author && detail.date && " · "}
+                  {detail.date && (
+                    <time dateTime={detail.date}>{detail.date}</time>
+                  )}
+                </p>
               </div>
             </motion.div>
             <div className="body">
