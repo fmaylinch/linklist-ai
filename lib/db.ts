@@ -289,7 +289,10 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
       return await db.transaction(async (exec) => {
         const tagIds = await ownedTagIds(exec, owner, item.tags);
         if (!tagIds) throw new Error("FOREIGN_TAG");
-        const links = local ? JSON.stringify(item.links) : item.links;
+        // Always stringify links: node-pg treats JS arrays as Postgres array
+        // literals, which breaks jsonb (and SQLite stores JSON text).
+        const links = JSON.stringify(item.links);
+        // tag_ids is text[] on Postgres (native JS array) and JSON text on SQLite.
         const storedTags = local ? JSON.stringify(tagIds) : tagIds;
         const search = searchText(item);
         await exec.run(
