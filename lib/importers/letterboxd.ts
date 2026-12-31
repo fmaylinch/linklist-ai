@@ -41,6 +41,7 @@ export function letterboxd($: CheerioAPI, data: Metadata): Metadata {
     date: data.date ?? firstDate(text(".releasedate")[0]),
     image: preferPoster(data.image, pagePoster) || data.image || pagePoster,
     tags: tagsOf("film"),
+    genres: tagsOf(data.genres, text('a[href^="/films/genre/"]')),
     score: data.score ?? scoreOf(rating?.[1], 5),
     description:
       data.description || text(".truncate p")[0]?.slice(0, 4000) || "",

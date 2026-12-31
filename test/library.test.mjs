@@ -149,6 +149,7 @@ test("metadata combines Open Graph, JSON-LD and conventional meta tags", () => {
     author: "Maya",
     score: 80,
     tags: ["music"],
+    genres: ["rock", "pop-rock"],
   });
   assert.equal(
     extract("<title>Page</title>", "https://example.org").score,

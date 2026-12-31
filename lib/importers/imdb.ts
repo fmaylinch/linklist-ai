@@ -52,6 +52,7 @@ export async function enrichIMDb(
         description:
           original?.description || display(meta.description).slice(0, 4000),
         tags: tagsOf(kind === "movie" ? "film" : "tv"),
+        genres: tagsOf(original?.genres, meta.genres ?? meta.genre),
         score: original?.score ?? scoreOf(meta.imdbRating, 10),
         ...(date && { date }),
         source: "Cinemeta",

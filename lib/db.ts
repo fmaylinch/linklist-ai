@@ -211,6 +211,12 @@ type Db = ReturnType<typeof sqlite> | ReturnType<typeof postgres>;
 export function createStore(local: DatabaseSync | null, pool: Pool | null) {
   const db: Db = local ? sqlite(local) : postgres(pool!);
 
+  async function ownerTagNames(owner: string) {
+    return (
+      await db.run("SELECT name FROM linklist_tags WHERE owner_id=$1", [owner])
+    ).rows.map((row) => String(row.name));
+  }
+
   async function read(owner: string): Promise<Library> {
     const items = (
       await db.run(
@@ -620,6 +626,7 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
 
   return {
     read,
+    ownerTagNames,
     upsertItem,
     deleteItem,
     upsertTag,

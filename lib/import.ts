@@ -103,8 +103,12 @@ export function extract(html: string, url: string) {
     book: "books",
     Article: "article",
   };
-  // Type tags only — no genres, keywords or topical meta tags.
   const tags = tagsOf(types[item["@type"]], types[type]);
+  const genres = tagsOf(
+    item.genre,
+    ...meta("article:tag", "music:genre", "video:genre"),
+    ...(isMovie || scale ? [] : [...meta("keywords"), item.keywords]),
+  );
   const pic = Array.isArray(item.image) ? item.image[0] : item.image;
   const jsonImage = imageUrl(pic?.url || pic?.contentUrl || pic, url);
   const socialImage = imageUrl(
@@ -150,12 +154,15 @@ export function extract(html: string, url: string) {
     ...(date && { date }),
     image,
     tags,
+    ...(genres.length ? { genres } : {}),
   };
 
   if (affinity) return filmAffinity($, page, data);
   if (letter) return letterboxd($, data);
   return data;
 }
+
+export { finalizeImport } from "./importers/common.ts";
 
 export async function scrape(input: string, read = readPage) {
   const url = new URL(input);

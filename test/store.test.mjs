@@ -238,6 +238,10 @@ function defineStoreTests(label, createHarness, options = {}) {
       const h = await createHarness();
       try {
         await h.db.upsertItem("owner", item);
+        assert.deepEqual(
+          (await h.db.ownerTagNames("owner")).sort(),
+          ["cd", "music"],
+        );
         const musicId = await h.tagId("owner", "music");
         const token = crypto.randomUUID();
         await h.db.upsertFilter("owner", {

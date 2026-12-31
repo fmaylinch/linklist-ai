@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extract, scrape } from "../lib/import.ts";
+import { extract, finalizeImport, scrape } from "../lib/import.ts";
 import { itemDate, librarySchema, match, shared } from "../lib/model.ts";
 import { sample } from "../lib/demo.ts";
 import {
@@ -46,6 +46,7 @@ test("FilmAffinity follows the desktop format, using the synopsis and film credi
     image: "https://www.filmaffinity.com/poster.jpg",
     description: "Full synopsis.",
     tags: ["film"],
+    genres: ["animation", "fantasy"],
   });
 });
 
@@ -67,6 +68,7 @@ test("Letterboxd prefers the JSON-LD portrait poster over the og:image backdrop"
   assert.equal(film.date, "2026-10-11");
   assert.equal(film.image, lbPoster);
   assert.deepEqual(film.tags, ["film"]);
+  assert.deepEqual(film.genres, ["animation", "adventure"]);
 });
 
 test("Letterboxd handles missing structured data and no ratings", () => {
@@ -80,6 +82,26 @@ test("Letterboxd handles missing structured data and no ratings", () => {
   assert.equal(film.date, "2026");
   assert.equal(film.score, null);
   assert.deepEqual(film.tags, ["film"]);
+  assert.deepEqual(film.genres, ["animation"]);
+});
+
+test("finalizeImport keeps type tags and only library-matching genres", () => {
+  const film = {
+    title: "Wildwood",
+    author: "Travis Knight",
+    description: "",
+    image: lbPoster,
+    score: 87,
+    tags: ["film"],
+    genres: ["animation", "adventure", "sci-fi"],
+  };
+  assert.deepEqual(finalizeImport(film, ["Animation", "drama"]).tags, [
+    "film",
+    "Animation",
+  ]);
+  assert.equal("genres" in finalizeImport(film, ["animation"]), false);
+  assert.deepEqual(finalizeImport(film, []).tags, ["film"]);
+  assert.deepEqual(finalizeImport(film, ["sci-fi"]).tags, ["film", "sci-fi"]);
 });
 
 test("preferPoster and largerPoster pick portrait artwork", () => {
@@ -126,8 +148,13 @@ test("blocked IMDb requests use only the exact title ID and normalize low rating
     date: "2026-10-23",
     score: 43,
     tags: ["film"],
+    genres: ["fantasy"],
     source: "Cinemeta",
   });
+  assert.deepEqual(finalizeImport(film, ["fantasy", "film"]).tags, [
+    "film",
+    "fantasy",
+  ]);
 });
 
 test("IMDb skips the fallback for complete metadata, and rejects mismatched IDs or unrelated hosts", async () => {
@@ -138,6 +165,7 @@ test("IMDb skips the fallback for complete metadata, and rejects mismatched IDs 
   assert.equal(film.image, "https://www.imdb.com/cover.jpg");
   assert.equal(film.score, 41);
   assert.deepEqual(film.tags, ["film"]);
+  assert.deepEqual(film.genres, ["animation"]);
   assert.equal(film.source, undefined);
   await assert.rejects(
     scrape(imdb, async (url, _, json) => ({
