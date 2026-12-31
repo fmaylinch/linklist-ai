@@ -65,5 +65,6 @@ export function filmAffinity(
       imageUrl(poster.attr("src"), url.href) ||
       data.image,
     tags: tagsOf(scope.is('[itemtype$="/TVSeries"]') ? "tv" : "film"),
+    genres: tagsOf(data.genres, props("genre")),
   };
 }

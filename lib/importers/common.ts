@@ -3,7 +3,11 @@ import { itemDate, normalizeTag, type Item } from "../model.ts";
 export type Metadata = Pick<
   Item,
   "title" | "description" | "author" | "date" | "image" | "tags" | "score"
-> & { source?: string };
+> & {
+  source?: string;
+  /** Normalized genres extracted for library-tag matching; never sent to clients. */
+  genres?: string[];
+};
 
 export function scoreOf(
   value: unknown,
@@ -90,4 +94,28 @@ export function tagsOf(...values: unknown[]) {
         .filter(Boolean),
     ),
   ].slice(0, 10);
+}
+
+/**
+ * Keep type tags always; add extracted genres that already exist in the library
+ * (case-insensitive via normalizeTag). Drop the internal `genres` field.
+ */
+export function finalizeImport(
+  meta: Metadata,
+  libraryTags: string[],
+): Omit<Metadata, "genres"> {
+  const known = new Map<string, string>();
+  for (const name of libraryTags) {
+    const key = normalizeTag(name);
+    if (key && !known.has(key)) known.set(key, name);
+  }
+  const matched = (meta.genres ?? [])
+    .map((genre) => known.get(normalizeTag(genre)))
+    .filter((name): name is string => Boolean(name));
+  const { genres: _genres, ...rest } = meta;
+  // Keep the library's spelling for matched genres; type tags stay normalized.
+  return {
+    ...rest,
+    tags: [...new Set([...meta.tags, ...matched])].slice(0, 10),
+  };
 }
