@@ -168,6 +168,7 @@ function defineStoreTests(label, createHarness, options = {}) {
       assert.equal(library.items[0].added, item.added);
       assert.equal(typeof library.items[0].added, "number");
       assert.match(searchText(item), /album/);
+      assert.doesNotMatch(searchText(item), /spotify|example\.com/);
     } finally {
       await h.close();
     }

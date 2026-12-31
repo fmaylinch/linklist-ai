@@ -4,7 +4,6 @@ import {
   changeTag,
   deleteTag,
   librarySchema,
-  linkSearchParts,
   match,
   parseTags,
   searchText,
@@ -75,7 +74,8 @@ test("AND across ordinary fields, exact tag intersection, independent of case an
   assert.deepEqual(find("shoegaze"), []);
   assert.deepEqual(find("vinyl"), ["Radiohead"]);
   assert.deepEqual(find(".vinyl"), ["Radiohead"]);
-  assert.deepEqual(find("radio piano spotify"), ["Radiohead"]);
+  assert.deepEqual(find("radio piano"), ["Radiohead"]);
+  assert.deepEqual(find("spotify"), []);
   assert.deepEqual(find("2025-10-20"), ["Softcult"]);
   assert.match(searchText(lib.items[0]), /softcult/);
   assert.doesNotMatch(searchText(lib.items[0]), /[A-Z]/);
@@ -184,22 +184,23 @@ test("non-public destinations and unsafe link schemes are excluded", () => {
   assert.equal(librarySchema.safeParse(lib).success, false);
 });
 
-test("search ignores IMDb /title/ path segments and JSON field names", () => {
+test("search covers title/author/description/tags only, not link URLs or labels", () => {
   const lib = sample();
   const dune = lib.items.find((i) => i.title.startsWith("Dune"));
   assert.ok(dune);
   assert.equal(match(dune, "title"), false);
   assert.equal(match(dune, "author"), false);
   assert.equal(match(dune, "description"), false);
-  assert.equal(match(dune, "score"), false);
+  assert.equal(match(dune, "imdb"), false);
+  assert.equal(match(dune, "tt15239678"), false);
   assert.ok(match(dune, "dune"));
-  assert.ok(match(dune, "tt15239678"));
-  assert.ok(match(dune, "imdb"));
+  assert.ok(match(dune, "villeneuve"));
   assert.ok(match(dune, "sci-fi"));
   assert.equal(lib.items.filter((i) => match(i, "title")).length, 0);
-  assert.deepEqual(linkSearchParts("https://www.imdb.com/title/tt15239678/"), [
-    "imdb.com",
-    "tt15239678",
-  ]);
-  assert.doesNotMatch(searchText(dune), /\btitle\b/);
+  assert.doesNotMatch(searchText(dune), /\btitle\b|imdb|tt15239678/);
+  const rainbows = lib.items.find((i) => i.title === "In Rainbows");
+  assert.ok(rainbows);
+  assert.equal(match(rainbows, "spotify"), false);
+  assert.equal(match(rainbows, "apple"), false);
+  assert.ok(match(rainbows, "radiohead"));
 });

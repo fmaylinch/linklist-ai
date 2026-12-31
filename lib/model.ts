@@ -139,59 +139,16 @@ export function toggleTagText(text: string, name: string) {
   return next.join(", ");
 }
 /**
- * Structural URL path segments (e.g. IMDb `/title/`) that are not content.
- * Substring search used to match "title" against every IMDb link.
+ * Lowercased, accent-stripped blob of searchable item values.
+ * Links (names and URLs) are excluded so path segments like IMDb `/title/`
+ * never match ordinary text queries.
  */
-const urlBoilerplate = new Set([
-  "title",
-  "titles",
-  "film",
-  "films",
-  "album",
-  "albums",
-  "book",
-  "books",
-  "watch",
-  "view",
-  "name",
-  "people",
-  "list",
-  "lists",
-  "search",
-  "genre",
-  "genres",
-  "tag",
-  "tags",
-  "en",
-  "uk",
-  "us",
-  "www",
-  "m",
-]);
-
-/** Host + distinctive path segments from a link URL (no boilerplate). */
-export function linkSearchParts(href: string) {
-  try {
-    const u = new URL(href);
-    const host = u.hostname.replace(/^www\./, "");
-    const path = u.pathname
-      .split("/")
-      .filter(Boolean)
-      .filter((part) => !urlBoilerplate.has(part.toLowerCase()));
-    return [host, ...path];
-  } catch {
-    return [href];
-  }
-}
-
-/** Lowercased, accent-stripped blob of searchable item values (not JSON keys). */
 export function searchText(item: Item) {
   return [
     item.title,
     item.author,
     item.description,
     ...item.tags,
-    ...item.links.flatMap((l) => [l.name, ...linkSearchParts(l.url)]),
     item.date ?? "",
     new Date(item.added).toJSON()?.slice(0, 10) ?? "",
   ]

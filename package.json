@@ -19,7 +19,7 @@
     "zod": "^4.6.7"
   },
   "name": "linklist",
-  "version": "0.4.6",
+  "version": "0.4.7",
   "type": "module",
   "scripts": {
     "test": "node --test --test-isolation=none test/*.test.mjs",
