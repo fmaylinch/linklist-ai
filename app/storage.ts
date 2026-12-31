@@ -175,7 +175,7 @@ export function useLibrary(share?: string) {
       ),
     upsertTag: (tag, old) =>
       mutate(
-        () => request("tags", "PUT", { tag, old }),
+        () => request("tags", "PUT", old ? { ...tag, old } : tag),
         (lib) => changeTag(lib, tag, old),
       ),
     deleteTag: (name) =>

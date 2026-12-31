@@ -45,6 +45,12 @@ export const tagSchema = z.object({
     .refine((name) => validIcons.has(name))
     .optional(),
 });
+/** PUT /api/tags body: bare tag, optional previous name for rename. */
+export const tagWriteSchema = tagSchema.extend({
+  old: tagName.optional(),
+});
+/** DELETE /api/tags body. */
+export const tagDeleteSchema = z.object({ name: tagName });
 const url = z
   .string()
   .max(2048)

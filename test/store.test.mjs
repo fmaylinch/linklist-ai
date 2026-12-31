@@ -309,6 +309,26 @@ test(
         }),
         true,
       );
+      assert.equal(
+        await h.db.upsertTag(
+          "owner",
+          { name: "cinema", color: "#ff7b71", icon: "Film" },
+          "film",
+        ),
+        true,
+      );
+      assert.equal(
+        (await h.db.read("owner")).tags.some((t) => t.name === "cinema"),
+        true,
+      );
+      assert.equal(
+        await h.db.upsertTag(
+          "owner",
+          { name: "film", color: "#ff7b71", icon: "Film" },
+          "cinema",
+        ),
+        true,
+      );
       const created = {
         id: crypto.randomUUID(),
         title: "Wildwood",

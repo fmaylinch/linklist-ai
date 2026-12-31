@@ -7,10 +7,37 @@ import {
   match,
   searchText,
   shared,
+  tagDeleteSchema,
+  tagWriteSchema,
   withItem,
 } from "../lib/model.ts";
 import { sample } from "../lib/demo.ts";
 import { scoreOf, extract, publicIP } from "../lib/import.ts";
+
+test("tag API bodies are bare objects (no tag wrapper), with optional old for rename", () => {
+  assert.ok(
+    tagWriteSchema.safeParse({
+      name: "film",
+      icon: "Film",
+      color: "#ff7b71",
+    }).success,
+  );
+  assert.ok(
+    tagWriteSchema.safeParse({
+      name: "cinema",
+      icon: "Film",
+      old: "film",
+    }).success,
+  );
+  assert.equal(
+    tagWriteSchema.safeParse({
+      tag: { name: "film", icon: "Film" },
+    }).success,
+    false,
+  );
+  assert.ok(tagDeleteSchema.safeParse({ name: "film" }).success);
+  assert.equal(tagDeleteSchema.safeParse({ tag: "film" }).success, false);
+});
 
 test("AND across ordinary fields, exact tag intersection, independent of case and order", () => {
   const lib = sample();
