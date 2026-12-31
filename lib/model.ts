@@ -112,8 +112,9 @@ export function normalizeTag(name: string) {
     .replace(/[^\p{L}\p{M}\p{N}_+-]/gu, "")
     .slice(0, 48);
 }
-export function match(item: Item, query: string) {
-  const fields = [
+/** Lowercased, accent-stripped blob of the fields `match` searches (except tags). */
+export function searchText(item: Item) {
+  return [
     item.title,
     item.author,
     item.description,
@@ -122,15 +123,24 @@ export function match(item: Item, query: string) {
     item.score?.toString() ?? "",
     item.date ?? "",
     new Date(item.added).toJSON()?.slice(0, 10) ?? "",
-  ].map((s) => s.toLowerCase());
+  ]
+    .join(" ")
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase();
+}
+export function match(item: Item, query: string) {
+  const haystack = searchText(item);
   return query
     .trim()
     .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
     .split(/\s+/)
     .every((term) =>
       term.startsWith(".")
         ? item.tags.includes(term.slice(1))
-        : fields.some((s) => s.includes(term)),
+        : haystack.includes(term),
     );
 }
 export function shared(lib: Library, token: string) {

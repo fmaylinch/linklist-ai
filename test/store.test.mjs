@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { createStore, sqliteSchema } from "../lib/db.ts";
 import { sample } from "../lib/demo.ts";
+import { searchText } from "../lib/model.ts";
 
 function store() {
   const local = new DatabaseSync(":memory:");
@@ -38,12 +39,15 @@ test("items keep links and tag ids as JSON arrays on the row", async () => {
     ["cd", "music"],
   );
   const row = local
-    .prepare("SELECT links, tag_ids FROM linklist_items WHERE id=?")
+    .prepare("SELECT links, tag_ids, search FROM linklist_items WHERE id=?")
     .get("item-1");
   assert.deepEqual(JSON.parse(row.links), item.links);
   const tagIds = JSON.parse(row.tag_ids);
   assert.equal(tagIds.length, 2);
   assert.ok(tagIds.every((id) => typeof id === "string" && id.length > 0));
+  assert.equal(row.search, searchText(item));
+  assert.match(row.search, /album/);
+  assert.match(row.search, /example\.com/);
 });
 
 test("owner checks block writes to another library", async () => {

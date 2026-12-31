@@ -4,6 +4,7 @@ import type { Pool, PoolClient } from "pg";
 import {
   itemSchema,
   librarySchema,
+  searchText,
   shared,
   updateTagQuery,
   type Item,
@@ -33,7 +34,7 @@ CREATE INDEX IF NOT EXISTS linklist_filters_owner
   ON linklist_filters (owner_id);
 `;
 
-/** SQLite: links + tag_ids as JSON text arrays. */
+/** SQLite: links + tag_ids as JSON text arrays; search is plain text (no index). */
 export const sqliteSchema = `
 CREATE TABLE IF NOT EXISTS linklist_items (
   id TEXT PRIMARY KEY,
@@ -46,22 +47,22 @@ CREATE TABLE IF NOT EXISTS linklist_items (
   date TEXT,
   added INTEGER NOT NULL,
   links TEXT NOT NULL,
-  tag_ids TEXT NOT NULL DEFAULT '[]'
+  tag_ids TEXT NOT NULL DEFAULT '[]',
+  search TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS linklist_items_owner_added
   ON linklist_items (owner_id, added);
-CREATE INDEX IF NOT EXISTS linklist_items_owner_date
-  ON linklist_items (owner_id, date);
-CREATE INDEX IF NOT EXISTS linklist_items_owner_score
-  ON linklist_items (owner_id, score);
 ${tables}
 `;
 
 /**
- * Postgres: jsonb links, text[] tag ids with GIN for @> / && tag filters.
+ * Postgres: jsonb links, text[] tag ids with GIN for @> / && tag filters,
+ * and a maintained `search` column with a trigram GIN index for ILIKE.
  * Match uses AND across .tag terms (contains-all), so @> is the primary path.
+ * Accent/case folding is done in app code (unaccent is not IMMUTABLE).
  */
 export const postgresSchema = `
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
 CREATE TABLE IF NOT EXISTS linklist_items (
   id TEXT PRIMARY KEY,
   owner_id TEXT NOT NULL,
@@ -73,16 +74,15 @@ CREATE TABLE IF NOT EXISTS linklist_items (
   date TEXT,
   added INTEGER NOT NULL,
   links JSONB NOT NULL,
-  tag_ids TEXT[] NOT NULL DEFAULT '{}'::text[]
+  tag_ids TEXT[] NOT NULL DEFAULT '{}'::text[],
+  search TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS linklist_items_owner_added
   ON linklist_items (owner_id, added);
-CREATE INDEX IF NOT EXISTS linklist_items_owner_date
-  ON linklist_items (owner_id, date);
-CREATE INDEX IF NOT EXISTS linklist_items_owner_score
-  ON linklist_items (owner_id, score);
 CREATE INDEX IF NOT EXISTS linklist_items_tag_ids
   ON linklist_items USING GIN (tag_ids);
+CREATE INDEX IF NOT EXISTS linklist_items_search
+  ON linklist_items USING GIN (search gin_trgm_ops);
 ${tables}
 `;
 
@@ -281,10 +281,11 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
         if (!tagIds) throw new Error("FOREIGN_TAG");
         const links = local ? JSON.stringify(item.links) : item.links;
         const storedTags = local ? JSON.stringify(tagIds) : tagIds;
+        const search = searchText(item);
         await exec.run(
           `INSERT INTO linklist_items
-            (id,owner_id,title,author,description,image,score,date,added,links,tag_ids)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+            (id,owner_id,title,author,description,image,score,date,added,links,tag_ids,search)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
            ON CONFLICT(id) DO UPDATE SET
             title=excluded.title,
             author=excluded.author,
@@ -294,7 +295,8 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
             date=excluded.date,
             added=excluded.added,
             links=excluded.links,
-            tag_ids=excluded.tag_ids
+            tag_ids=excluded.tag_ids,
+            search=excluded.search
            WHERE linklist_items.owner_id=excluded.owner_id`,
           [
             item.id,
@@ -308,6 +310,7 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
             item.added,
             links,
             storedTags,
+            search,
           ],
         );
         return true;
