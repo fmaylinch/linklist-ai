@@ -4,7 +4,12 @@ import { Pool } from "pg";
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { randomBytes } from "node:crypto";
-import { createStore, postgresSchema, sqliteSchema } from "./db.ts";
+import {
+  createStore,
+  postgresMigrate,
+  postgresSchema,
+  sqliteSchema,
+} from "./db.ts";
 
 const directory = process.env.LINKLIST_LOCAL_DIR || ".local";
 function localSecret() {
@@ -59,7 +64,10 @@ async function initialize() {
     await lock?.query("BEGIN");
     await lock?.query("SELECT pg_advisory_xact_lock(481670203)");
     if (local) local.exec(sqliteSchema);
-    else await pool!.query(postgresSchema);
+    else {
+      await pool!.query(postgresSchema);
+      await pool!.query(postgresMigrate);
+    }
     const migration = await getMigrations(auth.options);
     if (
       migration.toBeCreated.length ||

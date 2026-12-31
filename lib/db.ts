@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { type DatabaseSync, type SQLInputValue } from "node:sqlite";
-import type { Pool, PoolClient } from "pg";
+import { types, type Pool, type PoolClient } from "pg";
 import {
   itemSchema,
   librarySchema,
@@ -12,6 +12,10 @@ import {
   type Saved,
   type Tag,
 } from "./model.ts";
+
+// Millisecond timestamps exceed 32-bit INTEGER; node-pg returns int8 as strings
+// by default, but the app expects JS numbers for `added`.
+types.setTypeParser(types.builtins.INT8, (value) => Number(value));
 
 const tables = `
 CREATE TABLE IF NOT EXISTS linklist_tags (
@@ -45,7 +49,7 @@ CREATE TABLE IF NOT EXISTS linklist_items (
   image TEXT NOT NULL DEFAULT '',
   score INTEGER,
   date TEXT,
-  added INTEGER NOT NULL,
+  added BIGINT NOT NULL,
   links TEXT NOT NULL,
   tag_ids TEXT NOT NULL DEFAULT '[]',
   search TEXT NOT NULL DEFAULT ''
@@ -60,6 +64,7 @@ ${tables}
  * and a maintained `search` column with a trigram GIN index for ILIKE.
  * Match uses AND across .tag terms (contains-all), so @> is the primary path.
  * Accent/case folding is done in app code (unaccent is not IMMUTABLE).
+ * `added` is BIGINT (ms timestamps overflow 32-bit INTEGER).
  */
 export const postgresSchema = `
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
@@ -72,7 +77,7 @@ CREATE TABLE IF NOT EXISTS linklist_items (
   image TEXT NOT NULL DEFAULT '',
   score INTEGER,
   date TEXT,
-  added INTEGER NOT NULL,
+  added BIGINT NOT NULL,
   links JSONB NOT NULL,
   tag_ids TEXT[] NOT NULL DEFAULT '{}'::text[],
   search TEXT NOT NULL DEFAULT ''
@@ -84,6 +89,11 @@ CREATE INDEX IF NOT EXISTS linklist_items_tag_ids
 CREATE INDEX IF NOT EXISTS linklist_items_search
   ON linklist_items USING GIN (search gin_trgm_ops);
 ${tables}
+`;
+
+/** Widen columns created by older deploys; safe when already BIGINT / empty. */
+export const postgresMigrate = `
+ALTER TABLE linklist_items ALTER COLUMN added TYPE BIGINT;
 `;
 
 /** @deprecated use sqliteSchema / postgresSchema */
