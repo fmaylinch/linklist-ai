@@ -37,11 +37,45 @@ The native Git integration triggers deployments. Each push to `main` runs the te
 - **Version 0.1.0** removes Favorites. Old favorites-only filters keep their search terms and become private. You can use a custom tag with the heart icon to mark items yourself.
 - **Save filter** stores a private query by default. A public link exposes the current and future matches, including their descriptions and URLs. To revoke access, edit the filter, turn off Public link and save. Re-enabling creates a new URL. Visitors never receive the rest of the library.
 - **Appearance** in the account menu switches between system, light and dark. Open a card and use Back, Escape or a downward swipe on its artwork to return. The shared transition uses browser View Transitions when available and respects reduced motion.
+- **API tokens** in Settings let signed-in users mint a personal `ll_…` bearer token for scripts. The secret is shown once; revoke any token from the same list.
 - **Offline browsing** is available after a production build on localhost or HTTPS. The service worker caches the app shell and sample artwork. Dexie stores the last signed-in library in IndexedDB until logout. Sign out on shared devices. Private edits, imports and public views require a network connection. Remote cover images may be unavailable offline. On supported devices you can install the app and share a link to it from another app.
 
 ## Implementation and checks
 
-Next.js App Router, React, TypeScript, Tailwind, Radix Dialog, Motion, Better Auth and Postgres. Better Auth handles email and password accounts. Registration is open. Email verification and password recovery are not configured. Library data lives in relational tables (`linklist_items`, `linklist_tags`, `linklist_filters`). Each item stores its links as a JSON array and its tags as an array of tag ids (`text[]` plus a GIN index on Postgres for `@>` / `&&`; JSON text on SQLite). Item `added` is a millisecond timestamp stored as `BIGINT` (Postgres alters existing integer columns on startup). A maintained `search` column holds lowercased, accent-stripped title, author, description, image, link names/URLs, score, date and added day; Postgres enables `pg_trgm` and indexes `search` with `GIN (search gin_trgm_ops)` for future `ILIKE` queries (SQLite has no search index). The tags table keeps name, color and Lucide icon with `UNIQUE(owner_id, name)`. Indexes otherwise: `items (owner_id, added)`, `filters (owner_id)`, and unique filter `token`. Saves are per item, tag or filter with last-write-wins concurrency and session owner checks on every write; tag ids on an item must belong to that owner, and deleting a tag strips its id from the owner's items in the same transaction. Auth and library tables are initialized on first use. The browser still filters the downloaded library locally (dot-tags are contains-all / AND); server-side search can later use `search ILIKE` / `LIKE` on that column. Public shares look up `linklist_filters.token` (unique) and the server applies the same matching function.
+Next.js App Router, React, TypeScript, Tailwind, Radix Dialog, Motion, Better Auth and Postgres. Better Auth handles email and password accounts. Registration is open. Email verification and password recovery are not configured. Library data lives in relational tables (`linklist_items`, `linklist_tags`, `linklist_filters`, `linklist_api_tokens`). Each item stores its links as a JSON array and its tags as an array of tag ids (`text[]` plus a GIN index on Postgres for `@>` / `&&`; JSON text on SQLite). Item `added` is a millisecond timestamp stored as `BIGINT` (Postgres alters existing integer columns on startup). A maintained `search` column holds lowercased, accent-stripped title, author, description, image, link names/URLs, score, date and added day; Postgres enables `pg_trgm` and indexes `search` with `GIN (search gin_trgm_ops)` for future `ILIKE` queries (SQLite has no search index). The tags table keeps name, color and Lucide icon with `UNIQUE(owner_id, name)`. Personal API tokens (`ll_…`) are stored as SHA-256 hashes in `linklist_api_tokens`. Indexes otherwise: `items (owner_id, added)`, `filters (owner_id)`, unique filter `token`, and unique `token_hash`. Saves are per item, tag or filter with last-write-wins concurrency and session or bearer-token owner checks on every write; tag ids on an item must belong to that owner, and deleting a tag strips its id from the owner's items in the same transaction. Auth and library tables are initialized on first use. The browser still filters the downloaded library locally (dot-tags are contains-all / AND); server-side search can later use `search ILIKE` / `LIKE` on that column. Public shares look up `linklist_filters.token` (unique) and the server applies the same matching function.
+
+## Personal API tokens
+
+In **Settings**, signed-in users can generate a named API token. The full value is shown once; only a hash is stored. Send it as `Authorization: Bearer ll_…` to `GET /api/library` and to create/update/delete on `/api/items`, `/api/tags`, `/api/filters`, and `POST /api/import`. Managing tokens (`/api/tokens`) requires a browser session, not a bearer token.
+
+```sh
+# List the library
+curl -sS -H "Authorization: Bearer $TOKEN" "$ORIGIN/api/library"
+
+# Create a tag
+curl -sS -X PUT "$ORIGIN/api/tags" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"tag":{"name":"film","icon":"Film","color":"#ff7b71"}}'
+
+# Create an item with links and tags
+curl -sS -X PUT "$ORIGIN/api/items" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"id":"'"$(uuidgen | tr A-Z a-z)"'","title":"Wildwood","author":"Travis Knight","description":"","image":"","score":80,"date":"2026","tags":["film"],"added":'"$(date +%s000)"',"links":[{"name":"IMDb","url":"https://www.imdb.com/title/tt2056785/"}]}'
+
+# Update the same item (same id)
+curl -sS -X PUT "$ORIGIN/api/items" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"id":"…","title":"Wildwood (edit)","author":"Travis Knight","description":"","image":"","score":90,"tags":["film"],"added":'"$(date +%s000)"',"links":[{"name":"IMDb","url":"https://www.imdb.com/title/tt2056785/"}]}'
+
+# Delete an item
+curl -sS -X DELETE "$ORIGIN/api/items" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"id":"…"}'
+```
 
 ```sh
 npm test

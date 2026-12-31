@@ -12,6 +12,7 @@ import {
   type Saved,
   type Tag,
 } from "./model.ts";
+import { hashToken, mintToken } from "./tokens.ts";
 
 // Millisecond timestamps exceed 32-bit INTEGER; node-pg returns int8 as strings
 // by default, but the app expects JS numbers for `added`.
@@ -36,6 +37,17 @@ CREATE TABLE IF NOT EXISTS linklist_filters (
 );
 CREATE INDEX IF NOT EXISTS linklist_filters_owner
   ON linklist_filters (owner_id);
+
+CREATE TABLE IF NOT EXISTS linklist_api_tokens (
+  id TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  created_at BIGINT NOT NULL,
+  last_used_at BIGINT
+);
+CREATE INDEX IF NOT EXISTS linklist_api_tokens_owner
+  ON linklist_api_tokens (owner_id);
 `;
 
 /** SQLite: links + tag_ids as JSON text arrays; search is plain text (no index). */
@@ -528,6 +540,84 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
     );
   }
 
+  async function createApiToken(owner: string, name: string) {
+    const id = randomUUID();
+    const token = mintToken();
+    const createdAt = Date.now();
+    await db.run(
+      `INSERT INTO linklist_api_tokens
+        (id,owner_id,name,token_hash,created_at,last_used_at)
+       VALUES ($1,$2,$3,$4,$5,NULL)`,
+      [id, owner, name, hashToken(token), createdAt],
+    );
+    return {
+      token,
+      id,
+      name,
+      createdAt,
+      lastUsedAt: null as number | null,
+    };
+  }
+
+  async function listApiTokens(owner: string) {
+    const rows = (
+      await db.run(
+        `SELECT id,name,created_at,last_used_at FROM linklist_api_tokens
+         WHERE owner_id=$1 ORDER BY created_at DESC`,
+        [owner],
+      )
+    ).rows;
+    return rows.map((row) => ({
+      id: String(row.id),
+      name: String(row.name),
+      createdAt: Number(row.created_at),
+      lastUsedAt: row.last_used_at == null ? null : Number(row.last_used_at),
+    }));
+  }
+
+  async function revokeApiToken(owner: string, id: string) {
+    return (
+      (
+        await db.run(
+          "DELETE FROM linklist_api_tokens WHERE id=$1 AND owner_id=$2",
+          [id, owner],
+        )
+      ).changes === 1
+    );
+  }
+
+  /** Resolve a raw bearer token to its owner id and bump last_used_at. */
+  async function touchApiToken(token: string) {
+    const row = (
+      await db.run(
+        "SELECT id,owner_id FROM linklist_api_tokens WHERE token_hash=$1",
+        [hashToken(token)],
+      )
+    ).rows[0];
+    if (!row) return null;
+    const now = Date.now();
+    await db.run(
+      "UPDATE linklist_api_tokens SET last_used_at=$1 WHERE id=$2",
+      [now, String(row.id)],
+    );
+    return String(row.owner_id);
+  }
+
+  async function userProfile(id: string) {
+    const row = (
+      await db.run(
+        'SELECT id,name,email FROM linklist_user WHERE id=$1',
+        [id],
+      )
+    ).rows[0];
+    if (!row) return null;
+    return {
+      id: String(row.id),
+      name: String(row.name),
+      email: String(row.email),
+    };
+  }
+
   return {
     read,
     upsertItem,
@@ -537,6 +627,11 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
     upsertFilter,
     deleteFilter,
     findPublic,
+    createApiToken,
+    listApiTokens,
+    revokeApiToken,
+    touchApiToken,
+    userProfile,
   };
 }
 

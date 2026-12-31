@@ -118,6 +118,7 @@ async function postgresHarness() {
   await pool.query(`
     DROP TABLE IF EXISTS linklist_item_tags CASCADE;
     DROP TABLE IF EXISTS linklist_item_links CASCADE;
+    DROP TABLE IF EXISTS linklist_api_tokens CASCADE;
     DROP TABLE IF EXISTS linklist_items CASCADE;
     DROP TABLE IF EXISTS linklist_tags CASCADE;
     DROP TABLE IF EXISTS linklist_filters CASCADE;

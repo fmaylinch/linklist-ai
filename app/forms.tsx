@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import {
   Bookmark,
   Check,
@@ -10,6 +10,7 @@ import {
   ArrowRight,
   Eye,
   EyeOff,
+  KeyRound,
 } from "lucide-react";
 import {
   itemDate,
@@ -143,6 +144,145 @@ export function Account({
     </form>
   );
 }
+type ApiTokenRow = {
+  id: string;
+  name: string;
+  createdAt: number;
+  lastUsedAt: number | null;
+};
+
+function formatWhen(ms: number) {
+  return new Date(ms).toLocaleString(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}
+
+export function ApiTokens() {
+  const [tokens, setTokens] = useState<ApiTokenRow[]>([]);
+  const [name, setName] = useState("");
+  const [secret, setSecret] = useState("");
+  const [error, fail] = useState("");
+  const [busy, wait] = useState(false);
+  async function refresh() {
+    const data = await request("tokens");
+    setTokens(data.tokens);
+  }
+  useEffect(() => {
+    void refresh().catch((err) => fail(errorText(err)));
+  }, []);
+  return (
+    <div className="tokenPanel">
+      <strong className="row">
+        <KeyRound size={16} />
+        API tokens
+      </strong>
+      <p className="hint">
+        Use a bearer token in scripts. The full value is shown only once when
+        you create it.
+      </p>
+      {secret && (
+        <div className="tokenSecret" role="status">
+          <label>
+            Copy this token now
+            <input
+              readOnly
+              value={secret}
+              onFocus={(e) => e.target.select()}
+            />
+          </label>
+          <button
+            type="button"
+            className="soft"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(secret);
+              } catch {
+                fail("Select and copy the token above.");
+              }
+            }}
+          >
+            <Copy size={16} />
+            Copy
+          </button>
+        </div>
+      )}
+      <form
+        className="row wrap"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!name.trim()) return fail("Enter a name for this token.");
+          wait(true);
+          fail("");
+          try {
+            const created = await request("tokens", "POST", {
+              name: name.trim(),
+            });
+            setSecret(created.token);
+            setName("");
+            await refresh();
+          } catch (err) {
+            fail(errorText(err));
+          } finally {
+            wait(false);
+          }
+        }}
+      >
+        <input
+          value={name}
+          maxLength={64}
+          placeholder="Laptop scripts"
+          aria-label="Token name"
+          onChange={(e) => setName(e.target.value)}
+        />
+        <button className="soft" disabled={busy}>
+          Generate token
+        </button>
+      </form>
+      <Failure message={error} />
+      {tokens.length > 0 && (
+        <ul className="tokenList">
+          {tokens.map((token) => (
+            <li key={token.id} className="row between wrap">
+              <div>
+                <strong>{token.name}</strong>
+                <p className="hint">
+                  Created {formatWhen(token.createdAt)}
+                  {token.lastUsedAt
+                    ? ` · Last used ${formatWhen(token.lastUsedAt)}`
+                    : " · Never used"}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="danger"
+                disabled={busy}
+                onClick={async () => {
+                  if (!confirm("Revoke this token?")) return;
+                  wait(true);
+                  fail("");
+                  try {
+                    await request("tokens", "DELETE", { id: token.id });
+                    if (secret) setSecret("");
+                    await refresh();
+                  } catch (err) {
+                    fail(errorText(err));
+                  } finally {
+                    wait(false);
+                  }
+                }}
+              >
+                <Trash2 size={16} />
+                Revoke
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function TagForm({
   lib,
   api,

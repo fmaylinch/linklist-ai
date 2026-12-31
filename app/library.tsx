@@ -36,7 +36,7 @@ import {
 } from "../lib/model";
 import { useLibrary } from "./storage";
 import { Brand, Cover, Mark, Meter, Modal, errorText } from "./ui";
-import { Account, FilterForm, TagForm, ItemForm } from "./forms";
+import { Account, ApiTokens, FilterForm, TagForm, ItemForm } from "./forms";
 
 type Panel = "account" | "login" | "item" | "filter" | "tag";
 export default function Library({ share }: { share?: string }) {
@@ -712,6 +712,7 @@ export default function Library({ share }: { share?: string }) {
                       <Lock size={16} />
                       {user.email}
                     </p>
+                    <ApiTokens />
                     <button
                       className="soft"
                       onClick={() => logout().catch((e) => fail(errorText(e)))}
