@@ -51,7 +51,7 @@ npx playwright install chromium
 npm run e2e
 ```
 
-Playwright starts a production server on port 3100 using a separate test database. Set `CHROMIUM_PATH` for system Chromium. For Postgres testing set `LINKLIST_TEST_DB` to a disposable database and supply a test `BETTER_AUTH_SECRET`. Set `LIVE_IMPORT=1` for an additional example.com request. Set `LIVE_MOVIES=1` to check the three Wildwood links against the signed-in import API. The importer validates DNS results and pins connections by default. Only enable `LINKLIST_TRUST_PROXY=1` for a trusted egress proxy that independently blocks private destinations. Leave it unset on Vercel.
+Playwright starts a production server on port 3100 using a separate test database. Set `CHROMIUM_PATH` for system Chromium. For Playwright against Postgres set `LINKLIST_TEST_DB` to a disposable database and supply a test `BETTER_AUTH_SECRET`. For store unit tests against Postgres set `TEST_DATABASE_URL` to a disposable connection string (the suite recreates Linklist tables). Set `LIVE_IMPORT=1` for an additional example.com request. Set `LIVE_MOVIES=1` to check the three Wildwood links against the signed-in import API. The importer validates DNS results and pins connections by default. Only enable `LINKLIST_TRUST_PROXY=1` for a trusted egress proxy that independently blocks private destinations. Leave it unset on Vercel.
 
 ## TODO
 

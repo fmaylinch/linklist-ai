@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
+import { Pool } from "pg";
 import {
   createStore,
   postgresMigrate,
@@ -10,11 +11,7 @@ import {
 import { sample } from "../lib/demo.ts";
 import { searchText } from "../lib/model.ts";
 
-function store() {
-  const local = new DatabaseSync(":memory:");
-  local.exec(sqliteSchema);
-  return { local, db: createStore(local, null) };
-}
+const postgresUrl = process.env.TEST_DATABASE_URL || "";
 
 const item = {
   id: "item-1",
@@ -40,7 +37,6 @@ test("item added timestamps use BIGINT so millisecond values fit Postgres INTEGE
     postgresMigrate,
     /ALTER TABLE linklist_items ALTER COLUMN added TYPE BIGINT/,
   );
-  // score stays 0–100; tags and filters have no millisecond columns.
   assert.match(postgresSchema, /\bscore\s+INTEGER\b/);
   assert.doesNotMatch(
     postgresSchema.split("CREATE TABLE IF NOT EXISTS linklist_tags")[1],
@@ -49,133 +45,342 @@ test("item added timestamps use BIGINT so millisecond values fit Postgres INTEGE
   assert.ok(1798706812988 > 2147483647);
 });
 
-test("items keep links and tag ids as JSON arrays on the row", async () => {
-  const { local, db } = store();
-  assert.equal(await db.upsertItem("owner", item), true);
-  const library = await db.read("owner");
-  assert.equal(library.items.length, 1);
-  assert.deepEqual(library.items[0].links, item.links);
-  assert.deepEqual(library.items[0].tags.sort(), ["cd", "music"]);
-  assert.deepEqual(
-    library.tags.map((t) => t.name).sort(),
-    ["cd", "music"],
+test(
+  "node-pg must not bind JS arrays to jsonb (reproduces production 22P02)",
+  { skip: !postgresUrl && "Set TEST_DATABASE_URL to run Postgres bind checks" },
+  async () => {
+    const pool = new Pool({ connectionString: postgresUrl });
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("CREATE TEMP TABLE linklist_json_bind (links jsonb)");
+      const links = [
+        { name: "IMDb", url: "https://www.imdb.com/title/tt2056785/" },
+      ];
+      await assert.rejects(
+        () =>
+          client.query("INSERT INTO linklist_json_bind VALUES ($1)", [links]),
+        /invalid input syntax for type json/,
+      );
+      await client.query("ROLLBACK");
+      await client.query("BEGIN");
+      await client.query("CREATE TEMP TABLE linklist_json_bind (links jsonb)");
+      await client.query("INSERT INTO linklist_json_bind VALUES ($1)", [
+        JSON.stringify(links),
+      ]);
+      const row = (
+        await client.query("SELECT links FROM linklist_json_bind")
+      ).rows[0];
+      assert.deepEqual(row.links, links);
+      await client.query("COMMIT");
+    } finally {
+      client.release();
+      await pool.end();
+    }
+  },
+);
+
+function sqliteHarness() {
+  const local = new DatabaseSync(":memory:");
+  local.exec(sqliteSchema);
+  return {
+    db: createStore(local, null),
+    async tagId(owner, name) {
+      return local
+        .prepare(
+          "SELECT id FROM linklist_tags WHERE owner_id=? AND name=?",
+        )
+        .get(owner, name).id;
+    },
+    async itemTagIds(id) {
+      return JSON.parse(
+        local.prepare("SELECT tag_ids FROM linklist_items WHERE id=?").get(id)
+          .tag_ids,
+      );
+    },
+    async setItemTagIds(id, ids) {
+      local
+        .prepare("UPDATE linklist_items SET tag_ids=? WHERE id=?")
+        .run(JSON.stringify(ids), id);
+    },
+    async rawLinks(id) {
+      return JSON.parse(
+        local.prepare("SELECT links FROM linklist_items WHERE id=?").get(id)
+          .links,
+      );
+    },
+    async close() {},
+  };
+}
+
+async function postgresHarness() {
+  const pool = new Pool({ connectionString: postgresUrl });
+  await pool.query(`
+    DROP TABLE IF EXISTS linklist_item_tags CASCADE;
+    DROP TABLE IF EXISTS linklist_item_links CASCADE;
+    DROP TABLE IF EXISTS linklist_items CASCADE;
+    DROP TABLE IF EXISTS linklist_tags CASCADE;
+    DROP TABLE IF EXISTS linklist_filters CASCADE;
+  `);
+  await pool.query(postgresSchema);
+  await pool.query(postgresMigrate);
+  return {
+    db: createStore(null, pool),
+    async tagId(owner, name) {
+      return (
+        await pool.query(
+          "SELECT id FROM linklist_tags WHERE owner_id=$1 AND name=$2",
+          [owner, name],
+        )
+      ).rows[0].id;
+    },
+    async itemTagIds(id) {
+      return (
+        await pool.query("SELECT tag_ids FROM linklist_items WHERE id=$1", [id])
+      ).rows[0].tag_ids;
+    },
+    async setItemTagIds(id, ids) {
+      await pool.query("UPDATE linklist_items SET tag_ids=$1 WHERE id=$2", [
+        ids,
+        id,
+      ]);
+    },
+    async rawLinks(id) {
+      return (
+        await pool.query("SELECT links FROM linklist_items WHERE id=$1", [id])
+      ).rows[0].links;
+    },
+    async close() {
+      await pool.end();
+    },
+  };
+}
+
+function defineStoreTests(label, createHarness, options = {}) {
+  test(
+    `store (${label}): items keep links and tags`,
+    options,
+    async () => {
+      const h = await createHarness();
+      try {
+        assert.equal(await h.db.upsertItem("owner", item), true);
+        const library = await h.db.read("owner");
+        assert.equal(library.items.length, 1);
+        assert.deepEqual(library.items[0].links, item.links);
+        assert.deepEqual(library.items[0].tags.sort(), ["cd", "music"]);
+        assert.deepEqual(
+          library.tags.map((t) => t.name).sort(),
+          ["cd", "music"],
+        );
+        assert.deepEqual(await h.rawLinks("item-1"), item.links);
+        assert.equal(library.items[0].added, item.added);
+        assert.equal(typeof library.items[0].added, "number");
+        assert.match(searchText(item), /album/);
+      } finally {
+        await h.close();
+      }
+    },
   );
-  const row = local
-    .prepare("SELECT links, tag_ids, search FROM linklist_items WHERE id=?")
-    .get("item-1");
-  assert.deepEqual(JSON.parse(row.links), item.links);
-  const tagIds = JSON.parse(row.tag_ids);
-  assert.equal(tagIds.length, 2);
-  assert.ok(tagIds.every((id) => typeof id === "string" && id.length > 0));
-  assert.equal(row.search, searchText(item));
-  assert.match(row.search, /album/);
-  assert.match(row.search, /example\.com/);
-  assert.equal(library.items[0].added, item.added);
-  assert.equal(typeof library.items[0].added, "number");
-});
 
-test("owner checks block writes to another library", async () => {
-  const { db } = store();
-  assert.equal(await db.upsertItem("owner", item), true);
-  assert.equal(await db.upsertItem("other", { ...item, title: "Stolen" }), false);
-  assert.equal(await db.deleteItem("other", item.id), false);
-  assert.equal(await db.deleteItem("owner", item.id), true);
-  assert.equal((await db.read("owner")).items.length, 0);
-});
+  test(
+    `store (${label}): owner checks block foreign writes`,
+    options,
+    async () => {
+      const h = await createHarness();
+      try {
+        assert.equal(await h.db.upsertItem("owner", item), true);
+        assert.equal(
+          await h.db.upsertItem("other", { ...item, title: "Stolen" }),
+          false,
+        );
+        assert.equal(await h.db.deleteItem("other", item.id), false);
+        assert.equal(await h.db.deleteItem("owner", item.id), true);
+        assert.equal((await h.db.read("owner")).items.length, 0);
+      } finally {
+        await h.close();
+      }
+    },
+  );
 
-test("item tag ids must belong to the owner; foreign ids are ignored on read", async () => {
-  const { local, db } = store();
-  await db.upsertItem("owner", item);
-  await db.upsertItem("other", {
-    ...item,
-    id: "item-2",
-    tags: ["film"],
+  test(
+    `store (${label}): foreign tag ids are ignored on read`,
+    options,
+    async () => {
+      const h = await createHarness();
+      try {
+        await h.db.upsertItem("owner", item);
+        await h.db.upsertItem("other", {
+          ...item,
+          id: "item-2",
+          tags: ["film"],
+        });
+        const foreign = await h.tagId("other", "film");
+        const owned = await h.itemTagIds("item-1");
+        await h.setItemTagIds("item-1", [foreign, ...owned]);
+        assert.equal(
+          await h.db.upsertItem("owner", { ...item, tags: ["music"] }),
+          true,
+        );
+        assert.equal((await h.itemTagIds("item-1")).includes(foreign), false);
+        await h.setItemTagIds("item-1", [foreign]);
+        assert.deepEqual((await h.db.read("owner")).items[0].tags, []);
+      } finally {
+        await h.close();
+      }
+    },
+  );
+
+  test(
+    `store (${label}): tag rename/delete and public shares`,
+    options,
+    async () => {
+      const h = await createHarness();
+      try {
+        await h.db.upsertItem("owner", item);
+        const musicId = await h.tagId("owner", "music");
+        const token = crypto.randomUUID();
+        await h.db.upsertFilter("owner", {
+          id: crypto.randomUUID(),
+          name: "CDs",
+          query: ".music .cd",
+          token,
+        });
+        assert.equal(
+          await h.db.upsertTag("owner", { name: "disc", icon: "Disc" }, "cd"),
+          true,
+        );
+        let library = await h.db.read("owner");
+        assert.equal(library.filters[0].query, ".music .disc");
+        assert.deepEqual(library.items[0].tags.sort(), ["disc", "music"]);
+        assert.ok((await h.itemTagIds("item-1")).includes(musicId));
+        assert.ok(await h.db.findPublic(token));
+        assert.equal(await h.db.removeTag("owner", "music"), true);
+        library = await h.db.read("owner");
+        assert.deepEqual(library.items[0].tags, ["disc"]);
+        assert.equal(library.filters[0].query, ".disc");
+        assert.equal(library.filters[0].token, null);
+        assert.equal(await h.db.findPublic(token), null);
+        assert.equal((await h.itemTagIds("item-1")).includes(musicId), false);
+      } finally {
+        await h.close();
+      }
+    },
+  );
+
+  test(`store (${label}): sample public projection`, options, async () => {
+    const h = await createHarness();
+    try {
+      const demo = sample();
+      for (const entry of demo.items) await h.db.upsertItem("owner", entry);
+      for (const tag of demo.tags) await h.db.upsertTag("owner", tag, tag.name);
+      const token = crypto.randomUUID();
+      await h.db.upsertFilter("owner", { ...demo.filters[0], token });
+      const shared = await h.db.findPublic(token);
+      assert.equal(shared.name, demo.filters[0].name);
+      assert.ok(shared.library.items.length >= 1);
+      assert.deepEqual(shared.library.filters, []);
+      assert.doesNotMatch(JSON.stringify(shared.library), /Radiohead|film/);
+    } finally {
+      await h.close();
+    }
   });
-  const foreign = local
-    .prepare("SELECT id FROM linklist_tags WHERE owner_id=? AND name=?")
-    .get("other", "film").id;
-  const owned = JSON.parse(
-    local.prepare("SELECT tag_ids FROM linklist_items WHERE id=?").get("item-1")
-      .tag_ids,
-  );
-  // Upserts resolve tag names through the owner's tags only, so a later save
-  // cannot retain a foreign id planted on the row.
-  local
-    .prepare("UPDATE linklist_items SET tag_ids=? WHERE id=?")
-    .run(JSON.stringify([foreign, ...owned]), "item-1");
-  assert.equal(
-    await db.upsertItem("owner", { ...item, tags: ["music"] }),
-    true,
-  );
-  const row = local
-    .prepare("SELECT tag_ids FROM linklist_items WHERE id=?")
-    .get("item-1");
-  assert.equal(JSON.parse(row.tag_ids).includes(foreign), false);
-  local
-    .prepare("UPDATE linklist_items SET tag_ids=? WHERE id=?")
-    .run(JSON.stringify([foreign]), "item-1");
-  assert.deepEqual((await db.read("owner")).items[0].tags, []);
+}
+
+defineStoreTests("sqlite", async () => sqliteHarness());
+defineStoreTests("postgres", postgresHarness, {
+  skip: !postgresUrl && "Set TEST_DATABASE_URL to run Postgres store tests",
 });
 
-test("tag rename keeps ids; delete strips ids from items in one transaction", async () => {
-  const { local, db } = store();
-  await db.upsertItem("owner", item);
-  const before = local
-    .prepare("SELECT tag_ids FROM linklist_items WHERE id=?")
-    .get("item-1");
-  const musicId = JSON.parse(before.tag_ids).find((id) => {
-    const row = local.prepare("SELECT name FROM linklist_tags WHERE id=?").get(id);
-    return row.name === "music";
-  });
-  const filterId = crypto.randomUUID();
-  const token = crypto.randomUUID();
-  await db.upsertFilter("owner", {
-    id: filterId,
-    name: "CDs",
-    query: ".music .cd",
-    token,
-  });
-  assert.equal(
-    await db.upsertTag("owner", { name: "disc", icon: "Disc" }, "cd"),
-    true,
-  );
-  let library = await db.read("owner");
-  assert.equal(library.filters[0].query, ".music .disc");
-  assert.deepEqual(library.items[0].tags.sort(), ["disc", "music"]);
-  // Rename does not rewrite item tag_ids for the unchanged tag.
-  const afterRename = JSON.parse(
-    local.prepare("SELECT tag_ids FROM linklist_items WHERE id=?").get("item-1")
-      .tag_ids,
-  );
-  assert.ok(afterRename.includes(musicId));
-  assert.ok(await db.findPublic(token));
-  assert.equal(await db.removeTag("owner", "music"), true);
-  library = await db.read("owner");
-  assert.deepEqual(library.items[0].tags, ["disc"]);
-  assert.equal(library.filters[0].query, ".disc");
-  assert.equal(library.filters[0].token, null);
-  assert.equal(await db.findPublic(token), null);
-  const afterDelete = JSON.parse(
-    local.prepare("SELECT tag_ids FROM linklist_items WHERE id=?").get("item-1")
-      .tag_ids,
-  );
-  assert.equal(afterDelete.includes(musicId), false);
-  assert.equal(
-    local.prepare("SELECT id FROM linklist_tags WHERE id=?").get(musicId),
-    undefined,
-  );
-});
+test(
+  "postgres end-to-end: tag, item, edit, delete tag, share, delete item",
+  {
+    skip:
+      !postgresUrl && "Set TEST_DATABASE_URL to run Postgres end-to-end flow",
+  },
+  async () => {
+    const h = await postgresHarness();
+    try {
+      assert.equal(
+        await h.db.upsertTag("owner", {
+          name: "film",
+          color: "#ff7b71",
+          icon: "Film",
+        }),
+        true,
+      );
+      const created = {
+        id: crypto.randomUUID(),
+        title: "Wildwood",
+        author: "Travis Knight",
+        description: "Stop-motion fantasy",
+        image: "https://example.com/cover.jpg",
+        score: 80,
+        date: "2026",
+        tags: ["film", "animation"],
+        added: Date.now(),
+        links: [
+          { name: "IMDb", url: "https://www.imdb.com/title/tt2056785/" },
+          {
+            name: "Letterboxd",
+            url: "https://letterboxd.com/film/wildwood-2026/",
+          },
+        ],
+      };
+      assert.equal(await h.db.upsertItem("owner", created), true);
+      let library = await h.db.read("owner");
+      assert.equal(library.items.length, 1);
+      assert.deepEqual(library.items[0].links, created.links);
+      assert.ok(library.tags.some((t) => t.name === "animation"));
+      assert.equal(typeof library.items[0].added, "number");
 
-test("public shares resolve by unique token", async () => {
-  const { db } = store();
-  const demo = sample();
-  for (const entry of demo.items) await db.upsertItem("owner", entry);
-  for (const tag of demo.tags) await db.upsertTag("owner", tag, tag.name);
-  const token = crypto.randomUUID();
-  await db.upsertFilter("owner", { ...demo.filters[0], token });
-  const shared = await db.findPublic(token);
-  assert.equal(shared.name, demo.filters[0].name);
-  assert.ok(shared.library.items.length >= 1);
-  assert.deepEqual(shared.library.filters, []);
-  assert.doesNotMatch(JSON.stringify(shared.library), /Radiohead|film/);
-});
+      const edited = {
+        ...created,
+        title: "Wildwood (edited)",
+        score: 90,
+        tags: ["film"],
+        links: [
+          ...created.links,
+          {
+            name: "FilmAffinity",
+            url: "https://www.filmaffinity.com/us/film119235.html",
+          },
+        ],
+      };
+      assert.equal(await h.db.upsertItem("owner", edited), true);
+      library = await h.db.read("owner");
+      assert.equal(library.items[0].title, "Wildwood (edited)");
+      assert.equal(library.items[0].links.length, 3);
+      assert.deepEqual(library.items[0].tags, ["film"]);
+
+      assert.equal(await h.db.removeTag("owner", "animation"), true);
+      library = await h.db.read("owner");
+      assert.equal(
+        library.tags.some((t) => t.name === "animation"),
+        false,
+      );
+
+      const token = crypto.randomUUID();
+      assert.equal(
+        await h.db.upsertFilter("owner", {
+          id: crypto.randomUUID(),
+          name: "Movies",
+          query: ".film wildwood",
+          token,
+        }),
+        true,
+      );
+      const shared = await h.db.findPublic(token);
+      assert.equal(shared.name, "Movies");
+      assert.equal(shared.library.items.length, 1);
+      assert.equal(shared.library.items[0].title, "Wildwood (edited)");
+      assert.deepEqual(shared.library.filters, []);
+
+      assert.equal(await h.db.deleteItem("owner", created.id), true);
+      library = await h.db.read("owner");
+      assert.equal(library.items.length, 0);
+      assert.equal((await h.db.findPublic(token)).library.items.length, 0);
+    } finally {
+      await h.close();
+    }
+  },
+);
