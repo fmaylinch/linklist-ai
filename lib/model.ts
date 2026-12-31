@@ -34,7 +34,7 @@ export const shortcuts = [
 // Older libraries also use Lucide aliases (Music, Podcast) and Vinyl.
 const validIcons = new Set([...names, ...shortcuts]);
 const tagName = z.string().regex(/^[\p{L}\p{M}\p{N}_+-]{1,48}$/u);
-const tagSchema = z.object({
+export const tagSchema = z.object({
   name: tagName,
   color: z
     .string()
@@ -61,7 +61,7 @@ export const itemDate = z.union([
   z.string().regex(/^\d{4}(-(0[1-9]|1[0-2]))?$/),
   z.iso.date(),
 ]);
-const itemSchema = z.object({
+export const itemSchema = z.object({
   id: z.string().min(1).max(64),
   title: z.string().trim().min(1).max(256),
   author: z.string().max(180),
@@ -80,7 +80,7 @@ const itemSchema = z.object({
     .min(1)
     .max(20),
 });
-const filterSchema = z
+export const filterSchema = z
   .object({
     id: z.uuid(),
     name: z.string().trim().min(1).max(64),

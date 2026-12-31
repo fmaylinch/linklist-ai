@@ -230,10 +230,13 @@ test("private accounts, edits, conflict handling and revocable public links", as
   );
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  const stale = await page.request.put("/api/library", {
-    data: { ...original, owner: original.user.id },
+  const saved = await (await page.request.get("/api/library")).json();
+  expect(saved.library.items).toHaveLength(1);
+  // Last-write-wins per item: a second save of the same card succeeds.
+  const rewrite = await page.request.put("/api/items", {
+    data: { ...saved.library.items[0], title: "Album" },
   });
-  expect(stale.status()).toBe(409);
+  expect(rewrite.ok()).toBe(true);
   await page
     .getByPlaceholder("Filter by keyword or .tag")
     .fill("1999-02 .music");
@@ -252,7 +255,11 @@ test("private accounts, edits, conflict handling and revocable public links", as
   );
   await expect(visitor.getByText("Add link")).toHaveCount(0);
   expect(
-    (await visitor.request.put("/api/library", { data: original })).status(),
+    (
+      await visitor.request.put("/api/items", {
+        data: saved.library.items[0],
+      })
+    ).status(),
   ).toBe(401);
   const other = await browser.newContext();
   const origin = new URL(url).origin;
@@ -270,10 +277,10 @@ test("private accounts, edits, conflict handling and revocable public links", as
   ).json();
   expect(privateData.library.items).toEqual([]);
   expect(privateData.user.id).not.toBe(original.user.id);
-  const foreign = await other.request.put(origin + "/api/library", {
-    data: { ...original, owner: original.user.id },
+  const foreign = await other.request.put(origin + "/api/items", {
+    data: saved.library.items[0],
   });
-  expect(foreign.status()).toBe(400);
+  expect(foreign.status()).toBe(403);
   await other.close();
   await dialog.getByText("Public link").click();
   await dialog

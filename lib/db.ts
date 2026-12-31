@@ -1,0 +1,527 @@
+import { randomUUID } from "node:crypto";
+import { type DatabaseSync, type SQLInputValue } from "node:sqlite";
+import type { Pool, PoolClient } from "pg";
+import {
+  itemSchema,
+  librarySchema,
+  shared,
+  updateTagQuery,
+  type Item,
+  type Library,
+  type Saved,
+  type Tag,
+} from "./model.ts";
+
+const tables = `
+CREATE TABLE IF NOT EXISTS linklist_tags (
+  id TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  color TEXT,
+  icon TEXT,
+  UNIQUE (owner_id, name)
+);
+
+CREATE TABLE IF NOT EXISTS linklist_filters (
+  id TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  query TEXT NOT NULL,
+  token TEXT UNIQUE
+);
+CREATE INDEX IF NOT EXISTS linklist_filters_owner
+  ON linklist_filters (owner_id);
+`;
+
+/** SQLite: links + tag_ids as JSON text arrays. */
+export const sqliteSchema = `
+CREATE TABLE IF NOT EXISTS linklist_items (
+  id TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  author TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  image TEXT NOT NULL DEFAULT '',
+  score INTEGER,
+  date TEXT,
+  added INTEGER NOT NULL,
+  links TEXT NOT NULL,
+  tag_ids TEXT NOT NULL DEFAULT '[]'
+);
+CREATE INDEX IF NOT EXISTS linklist_items_owner_added
+  ON linklist_items (owner_id, added);
+CREATE INDEX IF NOT EXISTS linklist_items_owner_date
+  ON linklist_items (owner_id, date);
+CREATE INDEX IF NOT EXISTS linklist_items_owner_score
+  ON linklist_items (owner_id, score);
+${tables}
+`;
+
+/**
+ * Postgres: jsonb links, text[] tag ids with GIN for @> / && tag filters.
+ * Match uses AND across .tag terms (contains-all), so @> is the primary path.
+ */
+export const postgresSchema = `
+CREATE TABLE IF NOT EXISTS linklist_items (
+  id TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  author TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  image TEXT NOT NULL DEFAULT '',
+  score INTEGER,
+  date TEXT,
+  added INTEGER NOT NULL,
+  links JSONB NOT NULL,
+  tag_ids TEXT[] NOT NULL DEFAULT '{}'::text[]
+);
+CREATE INDEX IF NOT EXISTS linklist_items_owner_added
+  ON linklist_items (owner_id, added);
+CREATE INDEX IF NOT EXISTS linklist_items_owner_date
+  ON linklist_items (owner_id, date);
+CREATE INDEX IF NOT EXISTS linklist_items_owner_score
+  ON linklist_items (owner_id, score);
+CREATE INDEX IF NOT EXISTS linklist_items_tag_ids
+  ON linklist_items USING GIN (tag_ids);
+${tables}
+`;
+
+/** @deprecated use sqliteSchema / postgresSchema */
+export const schema = sqliteSchema;
+
+type Row = Record<string, unknown>;
+type Result = { rows: Row[]; changes: number };
+type Exec = { run: (text: string, params?: unknown[]) => Result | Promise<Result> };
+
+function tagRow(row: Row): Tag {
+  const tag: Tag = { name: String(row.name) };
+  if (row.color) tag.color = String(row.color);
+  if (row.icon) tag.icon = String(row.icon);
+  return tag;
+}
+
+function parseLinks(value: unknown): Item["links"] {
+  const raw = typeof value === "string" ? JSON.parse(value) : value;
+  return itemSchema.shape.links.parse(raw);
+}
+
+function parseTagIds(value: unknown): string[] {
+  if (Array.isArray(value)) return value.map(String);
+  if (typeof value === "string") {
+    const raw = JSON.parse(value);
+    if (!Array.isArray(raw)) throw new Error("Invalid tag_ids");
+    return raw.map(String);
+  }
+  return [];
+}
+
+function itemRow(row: Row, tags: string[]): Item {
+  const item: Item = {
+    id: String(row.id),
+    title: String(row.title),
+    author: String(row.author ?? ""),
+    description: String(row.description ?? ""),
+    image: String(row.image ?? ""),
+    score: row.score == null ? null : Number(row.score),
+    tags,
+    added: Number(row.added),
+    links: parseLinks(row.links),
+  };
+  if (row.date) item.date = String(row.date);
+  return item;
+}
+
+function sqlite(local: DatabaseSync) {
+  function run(text: string, params: unknown[] = []): Result {
+    const statement = local.prepare(text.replace(/\$\d+/g, "?"));
+    const values = params as SQLInputValue[];
+    if (/^\s*SELECT/i.test(text)) {
+      const rows = statement.all(...values) as Row[];
+      return { rows, changes: 0 };
+    }
+    const info = statement.run(...values);
+    return { rows: [], changes: Number(info.changes) };
+  }
+  return {
+    run,
+    async transaction<T>(fn: (exec: Exec) => Promise<T>) {
+      local.exec("BEGIN");
+      try {
+        const value = await fn({ run });
+        local.exec("COMMIT");
+        return value;
+      } catch (error) {
+        local.exec("ROLLBACK");
+        throw error;
+      }
+    },
+  };
+}
+
+function postgres(pool: Pool, client?: PoolClient) {
+  const target = client ?? pool;
+  async function run(text: string, params: unknown[] = []): Promise<Result> {
+    const result = await target.query(text, params);
+    return { rows: result.rows as Row[], changes: result.rowCount ?? 0 };
+  }
+  return {
+    run,
+    async transaction<T>(fn: (exec: Exec) => Promise<T>) {
+      if (client) return fn({ run });
+      const connected = await pool.connect();
+      try {
+        await connected.query("BEGIN");
+        const value = await fn(postgres(pool, connected));
+        await connected.query("COMMIT");
+        return value;
+      } catch (error) {
+        await connected.query("ROLLBACK");
+        throw error;
+      } finally {
+        connected.release();
+      }
+    },
+  };
+}
+
+type Db = ReturnType<typeof sqlite> | ReturnType<typeof postgres>;
+
+export function createStore(local: DatabaseSync | null, pool: Pool | null) {
+  const db: Db = local ? sqlite(local) : postgres(pool!);
+
+  async function read(owner: string): Promise<Library> {
+    const items = (
+      await db.run(
+        "SELECT id,title,author,description,image,score,date,added,links,tag_ids FROM linklist_items WHERE owner_id=$1 ORDER BY added DESC",
+        [owner],
+      )
+    ).rows;
+    const tags = (
+      await db.run(
+        "SELECT id,name,color,icon FROM linklist_tags WHERE owner_id=$1",
+        [owner],
+      )
+    ).rows;
+    const filters = (
+      await db.run(
+        "SELECT id,name,query,token FROM linklist_filters WHERE owner_id=$1",
+        [owner],
+      )
+    ).rows;
+    const nameById = new Map(tags.map((t) => [String(t.id), String(t.name)]));
+    return librarySchema.parse({
+      items: items.map((row) => {
+        const names = parseTagIds(row.tag_ids)
+          .map((id) => nameById.get(id))
+          .filter((name): name is string => Boolean(name));
+        return itemRow(row, names);
+      }),
+      tags: tags.map(tagRow),
+      filters: filters.map((row) => ({
+        id: String(row.id),
+        name: String(row.name),
+        query: String(row.query),
+        token: row.token == null ? null : String(row.token),
+      })),
+    });
+  }
+
+  async function ownedItem(exec: Exec, owner: string, id: string) {
+    const row = (
+      await exec.run("SELECT owner_id FROM linklist_items WHERE id=$1", [id])
+    ).rows[0];
+    return row ? String(row.owner_id) === owner : null;
+  }
+
+  async function ensureTags(exec: Exec, owner: string, names: string[]) {
+    const unique = [...new Set(names)];
+    const byName = new Map<string, string>();
+    if (unique.length) {
+      const existing = (
+        await exec.run(
+          `SELECT id,name FROM linklist_tags WHERE owner_id=$1 AND name IN (${unique.map((_, i) => `$${i + 2}`).join(",")})`,
+          [owner, ...unique],
+        )
+      ).rows;
+      for (const row of existing) byName.set(String(row.name), String(row.id));
+    }
+    for (const name of unique) {
+      if (byName.has(name)) continue;
+      const id = randomUUID();
+      await exec.run(
+        "INSERT INTO linklist_tags (id,owner_id,name) VALUES ($1,$2,$3)",
+        [id, owner, name],
+      );
+      byName.set(name, id);
+    }
+    return byName;
+  }
+
+  /** Resolve names to ids and reject any id that is not owned. */
+  async function ownedTagIds(exec: Exec, owner: string, names: string[]) {
+    const byName = await ensureTags(exec, owner, names);
+    const ids = names.map((name) => byName.get(name)!);
+    if (!ids.length) return ids;
+    const rows = (
+      await exec.run(
+        `SELECT id FROM linklist_tags WHERE owner_id=$1 AND id IN (${ids.map((_, i) => `$${i + 2}`).join(",")})`,
+        [owner, ...ids],
+      )
+    ).rows;
+    if (rows.length !== new Set(ids).size) return null;
+    return ids;
+  }
+
+  async function upsertItem(owner: string, item: Item) {
+    const owned = await ownedItem(db, owner, item.id);
+    if (owned === false) return false;
+    try {
+      return await db.transaction(async (exec) => {
+        const tagIds = await ownedTagIds(exec, owner, item.tags);
+        if (!tagIds) throw new Error("FOREIGN_TAG");
+        const links = local ? JSON.stringify(item.links) : item.links;
+        const storedTags = local ? JSON.stringify(tagIds) : tagIds;
+        await exec.run(
+          `INSERT INTO linklist_items
+            (id,owner_id,title,author,description,image,score,date,added,links,tag_ids)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+           ON CONFLICT(id) DO UPDATE SET
+            title=excluded.title,
+            author=excluded.author,
+            description=excluded.description,
+            image=excluded.image,
+            score=excluded.score,
+            date=excluded.date,
+            added=excluded.added,
+            links=excluded.links,
+            tag_ids=excluded.tag_ids
+           WHERE linklist_items.owner_id=excluded.owner_id`,
+          [
+            item.id,
+            owner,
+            item.title,
+            item.author,
+            item.description,
+            item.image,
+            item.score,
+            item.date ?? null,
+            item.added,
+            links,
+            storedTags,
+          ],
+        );
+        return true;
+      });
+    } catch (error) {
+      if (error instanceof Error && error.message === "FOREIGN_TAG") return false;
+      throw error;
+    }
+  }
+
+  async function deleteItem(owner: string, id: string) {
+    return (
+      (
+        await db.run(
+          "DELETE FROM linklist_items WHERE id=$1 AND owner_id=$2",
+          [id, owner],
+        )
+      ).changes === 1
+    );
+  }
+
+  async function upsertTag(owner: string, tag: Tag, old?: string) {
+    return db.transaction(async (exec) => {
+      if (!old) {
+        const exists = (
+          await exec.run(
+            "SELECT id FROM linklist_tags WHERE owner_id=$1 AND name=$2",
+            [owner, tag.name],
+          )
+        ).rows[0];
+        if (exists) return false;
+        await exec.run(
+          "INSERT INTO linklist_tags (id,owner_id,name,color,icon) VALUES ($1,$2,$3,$4,$5)",
+          [randomUUID(), owner, tag.name, tag.color ?? null, tag.icon ?? null],
+        );
+        return true;
+      }
+      const row = (
+        await exec.run(
+          "SELECT id FROM linklist_tags WHERE owner_id=$1 AND name=$2",
+          [owner, old],
+        )
+      ).rows[0];
+      if (!row) return false;
+      if (tag.name !== old) {
+        const clash = (
+          await exec.run(
+            "SELECT id FROM linklist_tags WHERE owner_id=$1 AND name=$2",
+            [owner, tag.name],
+          )
+        ).rows[0];
+        if (clash) return false;
+      }
+      await exec.run(
+        "UPDATE linklist_tags SET name=$1, color=$2, icon=$3 WHERE id=$4 AND owner_id=$5",
+        [
+          tag.name,
+          tag.color ?? null,
+          tag.icon ?? null,
+          String(row.id),
+          owner,
+        ],
+      );
+      if (tag.name !== old) {
+        const filters = (
+          await exec.run(
+            "SELECT id,query FROM linklist_filters WHERE owner_id=$1",
+            [owner],
+          )
+        ).rows;
+        for (const filter of filters) {
+          const query = updateTagQuery(String(filter.query), old, tag.name);
+          if (query === filter.query) continue;
+          await exec.run(
+            "UPDATE linklist_filters SET query=$1 WHERE id=$2 AND owner_id=$3",
+            [query, String(filter.id), owner],
+          );
+        }
+      }
+      return true;
+    });
+  }
+
+  async function stripTagId(exec: Exec, owner: string, tagId: string) {
+    if (local) {
+      const rows = (
+        await exec.run(
+          "SELECT id, tag_ids FROM linklist_items WHERE owner_id=$1",
+          [owner],
+        )
+      ).rows;
+      for (const row of rows) {
+        const ids = parseTagIds(row.tag_ids);
+        if (!ids.includes(tagId)) continue;
+        const next = ids.filter((id) => id !== tagId);
+        await exec.run(
+          "UPDATE linklist_items SET tag_ids=$1 WHERE id=$2 AND owner_id=$3",
+          [JSON.stringify(next), String(row.id), owner],
+        );
+      }
+      return;
+    }
+    await exec.run(
+      "UPDATE linklist_items SET tag_ids = array_remove(tag_ids, $1) WHERE owner_id=$2 AND $1 = ANY(tag_ids)",
+      [tagId, owner],
+    );
+  }
+
+  async function removeTag(owner: string, name: string) {
+    return db.transaction(async (exec) => {
+      const row = (
+        await exec.run(
+          "SELECT id FROM linklist_tags WHERE owner_id=$1 AND name=$2",
+          [owner, name],
+        )
+      ).rows[0];
+      if (!row) return false;
+      const tagId = String(row.id);
+      await stripTagId(exec, owner, tagId);
+      const filters = (
+        await exec.run(
+          "SELECT id,query FROM linklist_filters WHERE owner_id=$1",
+          [owner],
+        )
+      ).rows;
+      for (const filter of filters) {
+        const query = updateTagQuery(String(filter.query), name);
+        if (query === filter.query) continue;
+        if (!query) {
+          await exec.run(
+            "DELETE FROM linklist_filters WHERE id=$1 AND owner_id=$2",
+            [String(filter.id), owner],
+          );
+          continue;
+        }
+        await exec.run(
+          "UPDATE linklist_filters SET query=$1, token=NULL WHERE id=$2 AND owner_id=$3",
+          [query, String(filter.id), owner],
+        );
+      }
+      await exec.run("DELETE FROM linklist_tags WHERE id=$1 AND owner_id=$2", [
+        tagId,
+        owner,
+      ]);
+      return true;
+    });
+  }
+
+  async function upsertFilter(owner: string, filter: Saved) {
+    const existing = (
+      await db.run("SELECT owner_id FROM linklist_filters WHERE id=$1", [
+        filter.id,
+      ])
+    ).rows[0];
+    if (existing && String(existing.owner_id) !== owner) return false;
+    await db.run(
+      `INSERT INTO linklist_filters (id,owner_id,name,query,token)
+       VALUES ($1,$2,$3,$4,$5)
+       ON CONFLICT(id) DO UPDATE SET
+         name=excluded.name,
+         query=excluded.query,
+         token=excluded.token
+       WHERE linklist_filters.owner_id=excluded.owner_id`,
+      [filter.id, owner, filter.name, filter.query, filter.token],
+    );
+    return true;
+  }
+
+  async function deleteFilter(owner: string, id: string) {
+    return (
+      (
+        await db.run(
+          "DELETE FROM linklist_filters WHERE id=$1 AND owner_id=$2",
+          [id, owner],
+        )
+      ).changes === 1
+    );
+  }
+
+  async function findPublic(token: string) {
+    const filter = (
+      await db.run(
+        "SELECT owner_id,name,query FROM linklist_filters WHERE token=$1",
+        [token],
+      )
+    ).rows[0];
+    if (!filter) return null;
+    const library = await read(String(filter.owner_id));
+    return shared(
+      {
+        ...library,
+        filters: [
+          {
+            id: "share",
+            name: String(filter.name),
+            query: String(filter.query),
+            token,
+          },
+        ],
+      },
+      token,
+    );
+  }
+
+  return {
+    read,
+    upsertItem,
+    deleteItem,
+    upsertTag,
+    removeTag,
+    upsertFilter,
+    deleteFilter,
+    findPublic,
+  };
+}
+
+export type Store = ReturnType<typeof createStore>;

@@ -7,7 +7,7 @@ export async function GET(
   const { id } = await ctx.params;
   const result =
     configured() && z.uuid().safeParse(id).success
-      ? await (await db()).findPublic(id)
+      ? await (await db()).store.findPublic(id)
       : null;
   return result
     ? Response.json(result, {
