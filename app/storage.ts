@@ -79,9 +79,7 @@ export function useLibrary(share?: string) {
             library: librarySchema.parse(result.library),
           };
           set(next);
-          await cache
-            .put({ key: "signed-in", snapshot: next })
-            .catch(() => {});
+          await cache.put({ key: "signed-in", snapshot: next }).catch(() => {});
         } else {
           await cache.delete("signed-in").catch(() => {});
           const guest = await cached("guest");
@@ -131,8 +129,8 @@ export function useLibrary(share?: string) {
   }, [share]);
 
   async function commit(next: Library) {
-    if (!state || share || saving.current)
-      throw Error("Please try again in a moment.");
+    // mutate holds saving.current around remote+commit; ignore it here.
+    if (!state || share) throw Error("Please try again in a moment.");
     if (offline && state.user) throw Error("Reconnect to save changes.");
     const snapshot = { ...state, library: next };
     await cache
@@ -164,7 +162,10 @@ export function useLibrary(share?: string) {
 
   const api: LibraryAPI = {
     upsertItem: (item) =>
-      mutate(() => request("items", "PUT", item), (lib) => withItem(lib, item)),
+      mutate(
+        () => request("items", "PUT", item),
+        (lib) => withItem(lib, item),
+      ),
     deleteItem: (id) =>
       mutate(
         () => request("items", "DELETE", { id }),

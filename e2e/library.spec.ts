@@ -388,3 +388,52 @@ test("browse and search icons, save a color and restore name-only tags", async (
   await dialog.getByRole("button", { name: "Save tag" }).click();
   await expect(tag).toHaveText("music");
 });
+
+test("signed-in tag icon and color edits close without a false busy error", async ({
+  page,
+}) => {
+  const email = randomUUID() + "@example.com";
+  const password = randomUUID();
+  await page.goto("/");
+  await page.getByRole("button", { name: /New to Linklist/ }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Editor");
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page
+    .getByRole("button", { name: "Create account", exact: true })
+    .click();
+  await expect(page.getByText("Your library is empty")).toBeVisible();
+  await page.getByRole("button", { name: "New tag" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Tag name").fill("film");
+  await dialog.getByRole("button", { name: "Save tag" }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole("button", { name: "Edit film", exact: true }).click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel("Search icons").fill("film");
+  await dialog
+    .locator(".glyphs")
+    .getByRole("button", { name: "Film", exact: true })
+    .click();
+  await dialog.getByLabel("#ff7b71").click();
+  await expect(dialog.locator(".pill .lucide-film")).toHaveCSS(
+    "color",
+    "rgb(255, 123, 113)",
+  );
+  await dialog.getByRole("button", { name: "Save tag" }).click();
+  await expect(page.getByText("Please try again in a moment.")).toHaveCount(0);
+  await expect(dialog).toHaveCount(0);
+  const film = page.locator(".tagrow").filter({ hasText: "film" });
+  await expect(film.locator(".lucide-film")).toBeVisible();
+  await expect(film.locator(".mark")).toHaveCSS("color", "rgb(255, 123, 113)");
+  const saved = await (await page.request.get("/api/library")).json();
+  expect(saved.library.tags).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        name: "film",
+        icon: "Film",
+        color: "#ff7b71",
+      }),
+    ]),
+  );
+});

@@ -13,6 +13,14 @@ import {
 import { bearerToken } from "./tokens.ts";
 
 const directory = process.env.LINKLIST_LOCAL_DIR || ".local";
+/** Prefer explicit verify-full so node-pg does not warn on sslmode=require aliases. */
+export function postgresConnectionString(url: string) {
+  const parsed = new URL(url);
+  const mode = parsed.searchParams.get("sslmode");
+  if (mode === "prefer" || mode === "require" || mode === "verify-ca")
+    parsed.searchParams.set("sslmode", "verify-full");
+  return parsed.toString();
+}
 function localSecret() {
   const path = directory + "/secret";
   if (!existsSync(path))
@@ -34,7 +42,9 @@ async function initialize() {
   const url = process.env.DATABASE_URL;
   if (!url) mkdirSync(directory, { recursive: true });
   const local = url ? null : new DatabaseSync(directory + "/linklist.sqlite");
-  const pool = url ? new Pool({ connectionString: url, max: 4 }) : null;
+  const pool = url
+    ? new Pool({ connectionString: postgresConnectionString(url), max: 4 })
+    : null;
   const host =
     process.env.VERCEL_ENV === "production"
       ? process.env.VERCEL_PROJECT_PRODUCTION_URL
