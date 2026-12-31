@@ -10,6 +10,7 @@ import {
   postgresSchema,
   sqliteSchema,
 } from "./db.ts";
+import { bearerToken } from "./tokens.ts";
 
 const directory = process.env.LINKLIST_LOCAL_DIR || ".local";
 function localSecret() {
@@ -95,17 +96,31 @@ export function db() {
     throw e;
   }));
 }
-export async function identity(req: Request) {
+/** Cookie session only — required for API token management. */
+export async function sessionUser(req: Request) {
   if (!configured()) return null;
   const { auth } = await db();
-  return (await auth.api.getSession({ headers: req.headers }))?.user;
+  return (await auth.api.getSession({ headers: req.headers }))?.user ?? null;
+}
+/** Session cookie or personal API token (`Authorization: Bearer ll_…`). */
+export async function identity(req: Request) {
+  const session = await sessionUser(req);
+  if (session) return session;
+  if (!configured()) return null;
+  const token = bearerToken(req.headers.get("authorization"));
+  if (!token) return null;
+  const { store } = await db();
+  const ownerId = await store.touchApiToken(token);
+  if (!ownerId) return null;
+  return store.userProfile(ownerId);
 }
 export function error(message: string, status = 400) {
   return Response.json({ message }, { status });
 }
 export function jsonRequest(req: Request) {
-  return (
-    req.headers.get("content-type")?.split(";")[0] === "application/json" &&
-    req.headers.get("sec-fetch-site") !== "cross-site"
-  );
+  if (req.headers.get("content-type")?.split(";")[0] !== "application/json")
+    return false;
+  // Cookie sessions stay same-site; personal API tokens authenticate the request.
+  if (bearerToken(req.headers.get("authorization"))) return true;
+  return req.headers.get("sec-fetch-site") !== "cross-site";
 }

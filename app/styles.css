@@ -712,6 +712,49 @@ kbd {
   gap: 16px;
   margin-top: 22px;
 }
+.tokenPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+.tokenPanel form {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+}
+.tokenPanel form input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+.tokenSecret {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tokenSecret input {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+}
+.tokenList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.tokenList li {
+  gap: 10px;
+}
+.tokenList .hint {
+  margin: 2px 0 0;
+}
 .sheet label,
 .sheet strong {
   font-size: 14px;
