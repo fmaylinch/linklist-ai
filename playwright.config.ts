@@ -14,6 +14,13 @@ export default defineConfig({
     env: {
       BETTER_AUTH_URL: baseURL,
       DATABASE_URL: process.env.LINKLIST_TEST_DB || "",
+      ...(process.env.LINKLIST_TEST_DB
+        ? {
+            // Postgres needs a secret; SQLite generates one under LINKLIST_LOCAL_DIR.
+            BETTER_AUTH_SECRET:
+              process.env.BETTER_AUTH_SECRET || "playwright-test-secret",
+          }
+        : {}),
       VERCEL: "",
       LINKLIST_LOCAL_DIR: ".local/test",
     },
