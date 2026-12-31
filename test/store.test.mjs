@@ -1,7 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { createStore, sqliteSchema } from "../lib/db.ts";
+import {
+  createStore,
+  postgresMigrate,
+  postgresSchema,
+  sqliteSchema,
+} from "../lib/db.ts";
 import { sample } from "../lib/demo.ts";
 import { searchText } from "../lib/model.ts";
 
@@ -20,12 +25,29 @@ const item = {
   score: 83,
   date: "1999-02-18",
   tags: ["music", "cd"],
-  added: 100,
+  // Past INT32_MAX — the value that failed in production under INTEGER.
+  added: 1798706812988,
   links: [
     { name: "Site", url: "https://example.com/album" },
     { name: "Spotify", url: "https://open.spotify.com/album/1" },
   ],
 };
+
+test("item added timestamps use BIGINT so millisecond values fit Postgres INTEGER limits", () => {
+  assert.match(postgresSchema, /\badded\s+BIGINT\b/);
+  assert.match(sqliteSchema, /\badded\s+BIGINT\b/);
+  assert.match(
+    postgresMigrate,
+    /ALTER TABLE linklist_items ALTER COLUMN added TYPE BIGINT/,
+  );
+  // score stays 0–100; tags and filters have no millisecond columns.
+  assert.match(postgresSchema, /\bscore\s+INTEGER\b/);
+  assert.doesNotMatch(
+    postgresSchema.split("CREATE TABLE IF NOT EXISTS linklist_tags")[1],
+    /\badded\b/,
+  );
+  assert.ok(1798706812988 > 2147483647);
+});
 
 test("items keep links and tag ids as JSON arrays on the row", async () => {
   const { local, db } = store();
@@ -48,6 +70,8 @@ test("items keep links and tag ids as JSON arrays on the row", async () => {
   assert.equal(row.search, searchText(item));
   assert.match(row.search, /album/);
   assert.match(row.search, /example\.com/);
+  assert.equal(library.items[0].added, item.added);
+  assert.equal(typeof library.items[0].added, "number");
 });
 
 test("owner checks block writes to another library", async () => {
