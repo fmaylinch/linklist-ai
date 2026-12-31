@@ -5,14 +5,39 @@ import {
   deleteTag,
   librarySchema,
   match,
+  parseTags,
   searchText,
   shared,
   tagDeleteSchema,
   tagWriteSchema,
+  toggleTagText,
   withItem,
 } from "../lib/model.ts";
 import { sample } from "../lib/demo.ts";
 import { scoreOf, extract, publicIP } from "../lib/import.ts";
+
+test("parseTags trims and de-duplicates names case-insensitively", () => {
+  assert.deepEqual(parseTags(" film, Animation, film ,ANIMATION "), [
+    "film",
+    "animation",
+  ]);
+  assert.deepEqual(parseTags("Music   music,MUSIC"), ["music"]);
+  assert.deepEqual(parseTags(""), []);
+});
+
+test("toggleTagText adds and removes tags without duplicates", () => {
+  assert.equal(toggleTagText("", "Film"), "film");
+  assert.equal(toggleTagText("film", "film"), "");
+  assert.equal(
+    toggleTagText("film, music", "animation"),
+    "film, music, animation",
+  );
+  assert.equal(
+    toggleTagText("film, music, animation", "Music"),
+    "film, animation",
+  );
+  assert.equal(toggleTagText("film, film", "film"), "");
+});
 
 test("tag API bodies are bare objects (no tag wrapper), with optional old for rename", () => {
   assert.ok(

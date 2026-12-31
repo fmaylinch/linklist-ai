@@ -118,6 +118,27 @@ export function normalizeTag(name: string) {
     .replace(/[^\p{L}\p{M}\p{N}_+-]/gu, "")
     .slice(0, 48);
 }
+/** Split a tags field into unique normalized names (case-insensitive). */
+export function parseTags(text: string) {
+  return [
+    ...new Set(
+      text
+        .split(/[\s,]+/)
+        .map(normalizeTag)
+        .filter(Boolean),
+    ),
+  ];
+}
+/** Add or remove a tag name from a comma-separated tags field. */
+export function toggleTagText(text: string, name: string) {
+  const tag = normalizeTag(name);
+  if (!tag) return text;
+  const current = parseTags(text);
+  const next = current.includes(tag)
+    ? current.filter((n) => n !== tag)
+    : [...current, tag];
+  return next.join(", ");
+}
 /** Lowercased, accent-stripped blob of the fields `match` searches (except tags). */
 export function searchText(item: Item) {
   return [
