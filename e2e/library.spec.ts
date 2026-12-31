@@ -389,6 +389,69 @@ test("browse and search icons, save a color and restore name-only tags", async (
   await expect(tag).toHaveText("music");
 });
 
+test("item form tag chips toggle and de-dupe; cover sits under link label", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByText("Explore demo").click();
+  await expect(page.locator("article")).toHaveCount(6);
+  await page.getByText("Add link", { exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog
+    .getByLabel("Link", { exact: true })
+    .fill("https://example.com/chip");
+  await dialog.getByText("Enter details manually").click();
+  const labelY = (await dialog.getByLabel("Link label").boundingBox())!.y;
+  const coverY = (await dialog.getByLabel("Cover URL").boundingBox())!.y;
+  const titleY = (await dialog
+    .getByLabel("Title", { exact: true })
+    .boundingBox())!.y;
+  expect(labelY).toBeLessThan(coverY);
+  expect(coverY).toBeLessThan(titleY);
+  await dialog.getByLabel("Title", { exact: true }).fill("Chip album");
+  const film = dialog.getByRole("button", { name: "film", exact: true });
+  const music = dialog.getByRole("button", { name: "music", exact: true });
+  const sciFi = dialog.getByRole("button", { name: "sci-fi", exact: true });
+  await expect(film).toHaveAttribute("aria-pressed", "false");
+  await expect(film.locator("svg")).toBeVisible();
+  await expect(film).not.toContainText("film");
+  await expect(sciFi).toContainText("sci-fi");
+  await expect(sciFi.locator("svg")).toHaveCount(0);
+  await film.click();
+  await expect(film).toHaveAttribute("aria-pressed", "true");
+  await expect(dialog.getByLabel("Tags", { exact: true })).toHaveValue("film");
+  await film.click();
+  await expect(film).toHaveAttribute("aria-pressed", "false");
+  await expect(dialog.getByLabel("Tags", { exact: true })).toHaveValue("");
+  await music.click();
+  await film.click();
+  await expect(music).toHaveAttribute("aria-pressed", "true");
+  await expect(film).toHaveAttribute("aria-pressed", "true");
+  await expect(dialog.getByLabel("Tags", { exact: true })).toHaveValue(
+    "music, film",
+  );
+  await dialog
+    .getByLabel("Tags", { exact: true })
+    .fill("film, Film, MUSIC, film");
+  await expect(film).toHaveAttribute("aria-pressed", "true");
+  await expect(music).toHaveAttribute("aria-pressed", "true");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(dialog.getByLabel("Cover URL")).toBeVisible();
+  await expect(film).toBeVisible();
+  await dialog.getByRole("button", { name: "Save item" }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole("button", { name: "Chip album", exact: true }).click();
+  await page.getByRole("button", { name: "Edit item" }).click();
+  await expect(dialog.getByLabel("Tags", { exact: true })).toHaveValue(
+    "film, music",
+  );
+  await expect(film).toHaveAttribute("aria-pressed", "true");
+  await expect(music).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    dialog.getByRole("button", { name: "cd", exact: true }),
+  ).toHaveAttribute("aria-pressed", "false");
+});
+
 test("signed-in tag icon and color edits close without a false busy error", async ({
   page,
 }) => {

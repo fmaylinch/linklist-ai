@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, type CSSProperties } from "react";
 import {
   Bookmark,
   Check,
@@ -15,6 +15,8 @@ import {
 import {
   itemDate,
   normalizeTag,
+  parseTags,
+  toggleTagText,
   deleteTag,
   itemSchema,
   type Library,
@@ -185,11 +187,7 @@ export function ApiTokens() {
         <div className="tokenSecret" role="status">
           <label>
             Copy this token now
-            <input
-              readOnly
-              value={secret}
-              onFocus={(e) => e.target.select()}
-            />
+            <input readOnly value={secret} onFocus={(e) => e.target.select()} />
           </label>
           <button
             type="button"
@@ -374,10 +372,7 @@ export function TagForm({
         )
           return fail("Use a unique tag name.");
         const next = { name: value, color, icon };
-        await commit(
-          () => api.upsertTag(next, tag?.name),
-          value,
-        );
+        await commit(() => api.upsertTag(next, tag?.name), value);
       }}
     >
       <label>
@@ -592,16 +587,6 @@ export function FilterForm({
     </form>
   );
 }
-function parseTags(text: string) {
-  return [
-    ...new Set(
-      text
-        .split(/[\s,]+/)
-        .map(normalizeTag)
-        .filter(Boolean),
-    ),
-  ];
-}
 function fresh(url: string): Item {
   return {
     id: crypto.randomUUID(),
@@ -787,6 +772,19 @@ export function ItemForm({
               onChange={(e) => link(0, { name: e.target.value })}
             />
           </label>
+          <div className="row">
+            <div className="thumb">
+              <Cover item={draft} />
+            </div>
+            <label className="grow">
+              Cover URL
+              <input
+                value={draft.image}
+                placeholder="https://…"
+                onChange={(e) => patch({ image: e.target.value })}
+              />
+            </label>
+          </div>
           <label>
             Title
             <input
@@ -844,30 +842,30 @@ export function ItemForm({
               <option key={t.name}>{t.name}</option>
             ))}
           </datalist>
-          <div className="row wrap">
-            {lib.tags.map((t) => (
-              <button
-                type="button"
-                key={t.name}
-                className="soft"
-                onClick={() => tags(tagText ? tagText + ", " + t.name : t.name)}
-              >
-                <Mark tag={t} />
-              </button>
-            ))}
-          </div>
-          <div className="row">
-            <div className="thumb">
-              <Cover item={draft} />
-            </div>
-            <label className="grow">
-              Cover URL
-              <input
-                value={draft.image}
-                placeholder="https://…"
-                onChange={(e) => patch({ image: e.target.value })}
-              />
-            </label>
+          <div className="row wrap tagChips">
+            {lib.tags.map((t) => {
+              const on = parseTags(tagText).includes(t.name);
+              return (
+                <button
+                  type="button"
+                  key={t.name}
+                  className={"soft tagChip" + (t.icon ? " tagChipIcon" : "")}
+                  aria-label={t.name}
+                  title={t.name}
+                  aria-pressed={on}
+                  style={
+                    on
+                      ? ({
+                          ["--chip"]: t.color || "var(--btn)",
+                        } as CSSProperties)
+                      : undefined
+                  }
+                  onClick={() => tags(toggleTagText(tagText, t.name))}
+                >
+                  <Mark compact tag={t} />
+                </button>
+              );
+            })}
           </div>
           <label>
             Description
