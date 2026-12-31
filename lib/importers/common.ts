@@ -54,6 +54,33 @@ export function imageUrl(src: unknown, base?: string) {
   } catch {}
   return "";
 }
+
+/** Prefer portrait posters over landscape backdrops when both are present. */
+export function preferPoster(...candidates: string[]) {
+  const urls = candidates.filter(Boolean);
+  if (urls.length <= 1) return urls[0] || "";
+  return urls.slice().sort((a, b) => portraitScore(b) - portraitScore(a))[0];
+}
+
+function portraitScore(url: string) {
+  // Letterboxd/Metahub-style: ...-0-600-0-900-crop or ...-1200-1200-675-675-crop
+  const sized = url.match(/-(\d+)-(\d+)-(\d+)-(\d+)-crop/i);
+  if (sized) {
+    const [a, b, c, d] = sized.slice(1).map(Number);
+    if (a === 0 && c === 0 && b > 0) return d / b;
+    if (a > 0) return c / a;
+  }
+  if (/film-poster|\/poster\//i.test(url)) return 1.5;
+  if (/backdrop|background|\/sm\/upload\//i.test(url)) return 0.56;
+  return 1;
+}
+
+/** Cinemeta metahub posters ship a larger /poster/medium/ variant. */
+export function largerPoster(src: unknown, base?: string) {
+  const url = imageUrl(src, base);
+  return url.replace(/\/poster\/small\//i, "/poster/medium/");
+}
+
 export function tagsOf(...values: unknown[]) {
   return [
     ...new Set(

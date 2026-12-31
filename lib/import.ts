@@ -3,6 +3,7 @@ import {
   display,
   firstDate,
   imageUrl,
+  preferPoster,
   scoreOf,
   tagsOf,
   type Metadata,
@@ -102,17 +103,19 @@ export function extract(html: string, url: string) {
     book: "books",
     Article: "article",
   };
-  const tags = tagsOf(
-    types[item["@type"]],
-    types[type],
-    item.genre,
-    ...meta("article:tag", "music:genre", "video:genre"),
-    ...(isMovie || scale ? [] : [...meta("keywords"), item.keywords]),
-  );
+  // Type tags only — no genres, keywords or topical meta tags.
+  const tags = tagsOf(types[item["@type"]], types[type]);
   const pic = Array.isArray(item.image) ? item.image[0] : item.image;
+  const jsonImage = imageUrl(pic?.url || pic?.contentUrl || pic, url);
+  const socialImage = imageUrl(
+    meta("og:image", "twitter:image", "twitter:image:src")[0],
+    url,
+  );
+  // Film pages often put a landscape backdrop in og:image; prefer JSON-LD posters.
   const image =
-    imageUrl(meta("og:image", "twitter:image", "twitter:image:src")[0], url) ||
-    imageUrl(pic?.url || pic?.contentUrl || pic, url);
+    isMovie || letter || affinity
+      ? preferPoster(jsonImage, socialImage) || jsonImage || socialImage
+      : socialImage || jsonImage;
   const data: Metadata = {
     title: (
       (isMovie && display(item.name)) ||

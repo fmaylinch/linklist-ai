@@ -1,7 +1,8 @@
 import {
   display,
   firstDate,
-  imageUrl,
+  largerPoster,
+  preferPoster,
   scoreOf,
   tagsOf,
   type Metadata,
@@ -40,17 +41,17 @@ export async function enrichIMDb(
       if ((meta?.imdb_id ?? meta?.id) !== id || !display(meta.name)) continue;
       const date =
         original?.date ?? firstDate(meta.released, meta.year, meta.releaseInfo);
+      const cinemetaPoster = largerPoster(meta.poster);
       return {
         title: original?.title || display(meta.name).slice(0, 256),
         author: original?.author || display(meta.director).slice(0, 180),
-        image: original?.image || imageUrl(meta.poster),
+        image:
+          preferPoster(original?.image || "", cinemetaPoster) ||
+          original?.image ||
+          cinemetaPoster,
         description:
           original?.description || display(meta.description).slice(0, 4000),
-        tags: tagsOf(
-          kind === "movie" ? "film" : "tv",
-          original?.tags,
-          meta.genres ?? meta.genre,
-        ),
+        tags: tagsOf(kind === "movie" ? "film" : "tv"),
         score: original?.score ?? scoreOf(meta.imdbRating, 10),
         ...(date && { date }),
         source: "Cinemeta",
