@@ -2,6 +2,8 @@
 
 Save albums, movies, books and websites in a personal library. Each card can have multiple links, an optional date, a score and tags with colors and Lucide icons.
 
+Live site: [linklist-ai.vercel.app](https://linklist-ai.vercel.app).
+
 ## Run locally
 
 Use Node.js 24 and npm.
@@ -50,3 +52,14 @@ npm run e2e
 ```
 
 Playwright starts a production server on port 3100 using a separate test database. Set `CHROMIUM_PATH` for system Chromium. For Postgres testing set `LINKLIST_TEST_DB` to a disposable database and supply a test `BETTER_AUTH_SECRET`. Set `LIVE_IMPORT=1` for an additional example.com request. Set `LIVE_MOVIES=1` to check the three Wildwood links against the signed-in import API. The importer validates DNS results and pins connections by default. Only enable `LINKLIST_TRUST_PROXY=1` for a trusted egress proxy that independently blocks private destinations. Leave it unset on Vercel.
+
+## TODO
+
+Planned improvements, not yet implemented:
+
+- **Restrict registration or add email verification and password recovery.** Account creation is open to anyone. Better Auth email/password is enabled without verification or reset flows.
+- **Library export/import.** Let users download their library as JSON and restore it, including moving a demo library into an account. Today there is no backup besides Neon point-in-time restore.
+- **Tolerate removed Lucide tag icons.** Saved icons are validated against the current Lucide catalog when the library loads. If an icon a user saved is later removed, `librarySchema` rejects the document and the library will not load. Fall back to a default icon instead.
+- **Index public share filter tokens.** `findPublic` scans `linklist_libraries` with a JSON containment lookup. There is no index on filter tokens.
+- **Prune old service worker caches.** The shell worker uses a fixed `linklist-shell-v1` cache and never deletes stale entries, so hashed static assets accumulate across deployments.
+- **Normalize library storage.** Each owner currently has one versioned JSON document in `linklist_libraries`, and every save rewrites the whole library. A planned migration would store items, links and tags in relational tables (for example `items`, `item_links`, `tags`, `item_tags`) so items can be saved individually.
