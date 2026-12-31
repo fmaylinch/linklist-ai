@@ -56,7 +56,19 @@ curl -sS -H "Authorization: Bearer $TOKEN" "$ORIGIN/api/library"
 curl -sS -X PUT "$ORIGIN/api/tags" \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"tag":{"name":"film","icon":"Film","color":"#ff7b71"}}'
+  -d '{"name":"film","icon":"Film","color":"#ff7b71"}'
+
+# Rename a tag (optional previous name)
+curl -sS -X PUT "$ORIGIN/api/tags" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"cinema","icon":"Film","color":"#ff7b71","old":"film"}'
+
+# Delete a tag
+curl -sS -X DELETE "$ORIGIN/api/tags" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"cinema"}'
 
 # Create an item with links and tags
 curl -sS -X PUT "$ORIGIN/api/items" \
