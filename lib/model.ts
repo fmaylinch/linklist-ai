@@ -77,7 +77,6 @@ export const itemSchema = z.object({
     z.literal(""),
     z.string().regex(/^\/covers\/[0-5]\.webp$/),
   ]),
-  score: z.number().int().min(0).max(100).nullable(),
   date: itemDate.optional(),
   tags: z.array(tagName).max(30),
   added: z.number().int(),
@@ -139,15 +138,60 @@ export function toggleTagText(text: string, name: string) {
     : [...current, tag];
   return next.join(", ");
 }
-/** Lowercased, accent-stripped blob of the fields `match` searches (except tags). */
+/**
+ * Structural URL path segments (e.g. IMDb `/title/`) that are not content.
+ * Substring search used to match "title" against every IMDb link.
+ */
+const urlBoilerplate = new Set([
+  "title",
+  "titles",
+  "film",
+  "films",
+  "album",
+  "albums",
+  "book",
+  "books",
+  "watch",
+  "view",
+  "name",
+  "people",
+  "list",
+  "lists",
+  "search",
+  "genre",
+  "genres",
+  "tag",
+  "tags",
+  "en",
+  "uk",
+  "us",
+  "www",
+  "m",
+]);
+
+/** Host + distinctive path segments from a link URL (no boilerplate). */
+export function linkSearchParts(href: string) {
+  try {
+    const u = new URL(href);
+    const host = u.hostname.replace(/^www\./, "");
+    const path = u.pathname
+      .split("/")
+      .filter(Boolean)
+      .filter((part) => !urlBoilerplate.has(part.toLowerCase()));
+    return [host, ...path];
+  } catch {
+    return [href];
+  }
+}
+
+/** Lowercased, accent-stripped blob of searchable item values (not JSON keys). */
 export function searchText(item: Item) {
   return [
     item.title,
     item.author,
     item.description,
-    item.image,
-    ...item.links.flatMap((l) => [l.name, l.url]),
-    item.score?.toString() ?? "",
+    ...item.tags,
+    ...item.links.flatMap((l) => [l.name, ...linkSearchParts(l.url)]),
     item.date ?? "",
     new Date(item.added).toJSON()?.slice(0, 10) ?? "",
   ]
@@ -164,6 +208,7 @@ export function match(item: Item, query: string) {
     .normalize("NFD")
     .replace(/\p{M}/gu, "")
     .split(/\s+/)
+    .filter(Boolean)
     .every((term) =>
       term.startsWith(".")
         ? item.tags.includes(term.slice(1))
@@ -233,9 +278,6 @@ export function changeTag(lib: Library, tag: Tag, old?: string): Library {
       query: updateTagQuery(f.query, old, tag.name),
     })),
   };
-}
-export function color(score: number) {
-  return "hsl(" + score * 1.35 + " 81% 48%)";
 }
 export function withItem(lib: Library, item: Item): Library {
   const tags = [

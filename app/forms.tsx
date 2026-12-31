@@ -593,7 +593,6 @@ function fresh(url: string): Item {
     title: "",
     image: "",
     author: "",
-    score: null,
     description: "",
     tags: [],
     links: [{ name: "", url }],
@@ -638,7 +637,6 @@ export function ItemForm({
         author: prev.author || data.author,
         description: prev.description || data.description,
         image: prev.image || data.image,
-        score: prev.score ?? data.score,
         date: prev.date || data.date,
       }));
       tags((prev) =>
@@ -794,31 +792,14 @@ export function ItemForm({
               onChange={(e) => patch({ title: e.target.value })}
             />
           </label>
-          <div className="row">
-            <label className="grow">
-              Author, artist or director
-              <input
-                value={draft.author}
-                maxLength={180}
-                onChange={(e) => patch({ author: e.target.value })}
-              />
-            </label>
-            <label>
-              Score (0–100)
-              <input
-                type="number"
-                min={0}
-                max={100}
-                value={draft.score ?? ""}
-                onChange={(e) =>
-                  patch({
-                    score:
-                      e.target.value === "" ? null : Number(e.target.value),
-                  })
-                }
-              />
-            </label>
-          </div>
+          <label>
+            Author, artist or director
+            <input
+              value={draft.author}
+              maxLength={180}
+              onChange={(e) => patch({ author: e.target.value })}
+            />
+          </label>
           <label>
             Date
             <input

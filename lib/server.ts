@@ -95,7 +95,9 @@ async function initialize() {
       }
     }
   }
-  return { auth, store: createStore(local, pool) };
+  const store = createStore(local, pool);
+  await store.rebuildSearch();
+  return { auth, store };
 }
 const globalDB = globalThis as typeof globalThis & {
   linklist?: ReturnType<typeof initialize>;

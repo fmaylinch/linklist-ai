@@ -59,7 +59,6 @@ CREATE TABLE IF NOT EXISTS linklist_items (
   author TEXT NOT NULL DEFAULT '',
   description TEXT NOT NULL DEFAULT '',
   image TEXT NOT NULL DEFAULT '',
-  score INTEGER,
   date TEXT,
   added BIGINT NOT NULL,
   links TEXT NOT NULL,
@@ -87,7 +86,6 @@ CREATE TABLE IF NOT EXISTS linklist_items (
   author TEXT NOT NULL DEFAULT '',
   description TEXT NOT NULL DEFAULT '',
   image TEXT NOT NULL DEFAULT '',
-  score INTEGER,
   date TEXT,
   added BIGINT NOT NULL,
   links JSONB NOT NULL,
@@ -113,7 +111,9 @@ export const schema = sqliteSchema;
 
 type Row = Record<string, unknown>;
 type Result = { rows: Row[]; changes: number };
-type Exec = { run: (text: string, params?: unknown[]) => Result | Promise<Result> };
+type Exec = {
+  run: (text: string, params?: unknown[]) => Result | Promise<Result>;
+};
 
 function tagRow(row: Row): Tag {
   const tag: Tag = { name: String(row.name) };
@@ -144,7 +144,6 @@ function itemRow(row: Row, tags: string[]): Item {
     author: String(row.author ?? ""),
     description: String(row.description ?? ""),
     image: String(row.image ?? ""),
-    score: row.score == null ? null : Number(row.score),
     tags,
     added: Number(row.added),
     links: parseLinks(row.links),
@@ -220,7 +219,7 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
   async function read(owner: string): Promise<Library> {
     const items = (
       await db.run(
-        "SELECT id,title,author,description,image,score,date,added,links,tag_ids FROM linklist_items WHERE owner_id=$1 ORDER BY added DESC",
+        "SELECT id,title,author,description,image,date,added,links,tag_ids FROM linklist_items WHERE owner_id=$1 ORDER BY added DESC",
         [owner],
       )
     ).rows;
@@ -315,14 +314,13 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
         const search = searchText(item);
         await exec.run(
           `INSERT INTO linklist_items
-            (id,owner_id,title,author,description,image,score,date,added,links,tag_ids,search)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+            (id,owner_id,title,author,description,image,date,added,links,tag_ids,search)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
            ON CONFLICT(id) DO UPDATE SET
             title=excluded.title,
             author=excluded.author,
             description=excluded.description,
             image=excluded.image,
-            score=excluded.score,
             date=excluded.date,
             added=excluded.added,
             links=excluded.links,
@@ -336,7 +334,6 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
             item.author,
             item.description,
             item.image,
-            item.score,
             item.date ?? null,
             item.added,
             links,
@@ -347,7 +344,8 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
         return true;
       });
     } catch (error) {
-      if (error instanceof Error && error.message === "FOREIGN_TAG") return false;
+      if (error instanceof Error && error.message === "FOREIGN_TAG")
+        return false;
       throw error;
     }
   }
@@ -355,10 +353,10 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
   async function deleteItem(owner: string, id: string) {
     return (
       (
-        await db.run(
-          "DELETE FROM linklist_items WHERE id=$1 AND owner_id=$2",
-          [id, owner],
-        )
+        await db.run("DELETE FROM linklist_items WHERE id=$1 AND owner_id=$2", [
+          id,
+          owner,
+        ])
       ).changes === 1
     );
   }
@@ -397,13 +395,7 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
       }
       await exec.run(
         "UPDATE linklist_tags SET name=$1, color=$2, icon=$3 WHERE id=$4 AND owner_id=$5",
-        [
-          tag.name,
-          tag.color ?? null,
-          tag.icon ?? null,
-          String(row.id),
-          owner,
-        ],
+        [tag.name, tag.color ?? null, tag.icon ?? null, String(row.id), owner],
       );
       if (tag.name !== old) {
         const filters = (
@@ -602,19 +594,16 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
     ).rows[0];
     if (!row) return null;
     const now = Date.now();
-    await db.run(
-      "UPDATE linklist_api_tokens SET last_used_at=$1 WHERE id=$2",
-      [now, String(row.id)],
-    );
+    await db.run("UPDATE linklist_api_tokens SET last_used_at=$1 WHERE id=$2", [
+      now,
+      String(row.id),
+    ]);
     return String(row.owner_id);
   }
 
   async function userProfile(id: string) {
     const row = (
-      await db.run(
-        'SELECT id,name,email FROM linklist_user WHERE id=$1',
-        [id],
-      )
+      await db.run("SELECT id,name,email FROM linklist_user WHERE id=$1", [id])
     ).rows[0];
     if (!row) return null;
     return {
@@ -622,6 +611,23 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
       name: String(row.name),
       email: String(row.email),
     };
+  }
+
+  /** Refresh maintained search blobs (e.g. after searchText changes). */
+  async function rebuildSearch() {
+    const owners = (
+      await db.run("SELECT DISTINCT owner_id FROM linklist_items")
+    ).rows;
+    for (const row of owners) {
+      const owner = String(row.owner_id);
+      const library = await read(owner);
+      for (const item of library.items) {
+        await db.run(
+          "UPDATE linklist_items SET search=$1 WHERE id=$2 AND owner_id=$3",
+          [searchText(item), item.id, owner],
+        );
+      }
+    }
   }
 
   return {
@@ -639,6 +645,7 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
     revokeApiToken,
     touchApiToken,
     userProfile,
+    rebuildSearch,
   };
 }
 

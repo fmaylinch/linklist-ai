@@ -4,7 +4,6 @@ import {
   firstDate,
   imageUrl,
   preferPoster,
-  scoreOf,
   tagsOf,
   type Metadata,
 } from "./importers/common.ts";
@@ -13,13 +12,12 @@ import { letterboxd, isLetterboxd } from "./importers/letterboxd.ts";
 import { enrichIMDb, imdbId } from "./importers/imdb.ts";
 import { readPage } from "./importers/http.ts";
 export { publicIP } from "./importers/http.ts";
-export { scoreOf } from "./importers/common.ts";
 
 export function extract(html: string, url: string) {
   const page = new URL(url);
   const affinity = isFilmAffinity(page);
   const letter = isLetterboxd(page);
-  const scale = letter ? 5 : affinity || imdbId(page) ? 10 : undefined;
+  const movieSite = Boolean(letter || affinity || imdbId(page));
   const $ = cheerio.load(html);
   const meta = (...names: string[]) =>
     names
@@ -74,7 +72,6 @@ export function extract(html: string, url: string) {
     ) ||
     nodes.find((n) => n.headline || n.name) ||
     {};
-  const rating = item.aggregateRating || item.reviewRating || {};
   const isMovie = item["@type"] === "Movie";
   const date = firstDate(
     item.releaseDate,
@@ -107,7 +104,7 @@ export function extract(html: string, url: string) {
   const genres = tagsOf(
     item.genre,
     ...meta("article:tag", "music:genre", "video:genre"),
-    ...(isMovie || scale ? [] : [...meta("keywords"), item.keywords]),
+    ...(isMovie || movieSite ? [] : [...meta("keywords"), item.keywords]),
   );
   const pic = Array.isArray(item.image) ? item.image[0] : item.image;
   const jsonImage = imageUrl(pic?.url || pic?.contentUrl || pic, url);
@@ -145,12 +142,6 @@ export function extract(html: string, url: string) {
       meta("og:description", "description", "twitter:description")[0] ||
       display(item.description)
     ).slice(0, 4000),
-    score: scoreOf(
-      rating.ratingValue ?? meta("ratingValue", "rating", "og:rating")[0],
-      rating.bestRating ?? meta("bestRating", "og:rating:scale")[0] ?? scale,
-      // On movie sites the lowest selectable star is still worth points.
-      scale ? 0 : (rating.worstRating ?? 0),
-    ),
     ...(date && { date }),
     image,
     tags,

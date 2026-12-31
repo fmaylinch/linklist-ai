@@ -4,6 +4,7 @@ import {
   changeTag,
   deleteTag,
   librarySchema,
+  linkSearchParts,
   match,
   parseTags,
   searchText,
@@ -14,7 +15,7 @@ import {
   withItem,
 } from "../lib/model.ts";
 import { sample } from "../lib/demo.ts";
-import { scoreOf, extract, publicIP } from "../lib/import.ts";
+import { extract, publicIP } from "../lib/import.ts";
 
 test("parseTags trims and de-duplicates names case-insensitively", () => {
   assert.deepEqual(parseTags(" film, Animation, film ,ANIMATION "), [
@@ -72,8 +73,9 @@ test("AND across ordinary fields, exact tag intersection, independent of case an
   assert.deepEqual(find(".music .cd rainbows"), []);
   assert.deepEqual(find("soft .mus"), []);
   assert.deepEqual(find("shoegaze"), []);
-  assert.deepEqual(find("vinyl"), []);
-  assert.deepEqual(find("radio piano spotify 95"), ["Radiohead"]);
+  assert.deepEqual(find("vinyl"), ["Radiohead"]);
+  assert.deepEqual(find(".vinyl"), ["Radiohead"]);
+  assert.deepEqual(find("radio piano spotify"), ["Radiohead"]);
   assert.deepEqual(find("2025-10-20"), ["Softcult"]);
   assert.match(searchText(lib.items[0]), /softcult/);
   assert.doesNotMatch(searchText(lib.items[0]), /[A-Z]/);
@@ -150,18 +152,6 @@ test("tag deletion affects only exact terms, preserves items and disables expand
   assert.ok(shared(library, unrelated.token));
   assert.equal(lib.items[0].tags.includes("cd"), true);
 });
-test("score normalization excludes invalid or absent values", () => {
-  for (const [input, max, score] of [
-    ["4.5", 5, 90],
-    ["7/10", undefined, 70],
-    ["87%", undefined, 87],
-    [0, 10, 0],
-    [12, 10, null],
-    [undefined, 5, null],
-  ])
-    assert.equal(scoreOf(input, max), score);
-  assert.equal(scoreOf(3, 5, 1), 50);
-});
 test("metadata combines Open Graph, JSON-LD and conventional meta tags", () => {
   const data = extract(
     `<meta property="og:image" content="../cover.jpg"><meta name="keywords" content="rock, pop rock"><title>Fallback</title><meta property="og:title" content="My album"><script type="application/ld+json">{"@graph":[{"@type":"MusicAlbum","byArtist":{"name":"Maya"},"aggregateRating":{"ratingValue":8,"bestRating":10},"description":"Live recording"}]}</script>`,
@@ -172,14 +162,9 @@ test("metadata combines Open Graph, JSON-LD and conventional meta tags", () => {
     title: "My album",
     description: "Live recording",
     author: "Maya",
-    score: 80,
     tags: ["music"],
     genres: ["rock", "pop-rock"],
   });
-  assert.equal(
-    extract("<title>Page</title>", "https://example.org").score,
-    null,
-  );
 });
 test("non-public destinations and unsafe link schemes are excluded", () => {
   for (const ip of [
@@ -197,4 +182,24 @@ test("non-public destinations and unsafe link schemes are excluded", () => {
   const lib = sample();
   lib.items[0].links[0].url = "javascript:alert(1)";
   assert.equal(librarySchema.safeParse(lib).success, false);
+});
+
+test("search ignores IMDb /title/ path segments and JSON field names", () => {
+  const lib = sample();
+  const dune = lib.items.find((i) => i.title.startsWith("Dune"));
+  assert.ok(dune);
+  assert.equal(match(dune, "title"), false);
+  assert.equal(match(dune, "author"), false);
+  assert.equal(match(dune, "description"), false);
+  assert.equal(match(dune, "score"), false);
+  assert.ok(match(dune, "dune"));
+  assert.ok(match(dune, "tt15239678"));
+  assert.ok(match(dune, "imdb"));
+  assert.ok(match(dune, "sci-fi"));
+  assert.equal(lib.items.filter((i) => match(i, "title")).length, 0);
+  assert.deepEqual(linkSearchParts("https://www.imdb.com/title/tt15239678/"), [
+    "imdb.com",
+    "tt15239678",
+  ]);
+  assert.doesNotMatch(searchText(dune), /\btitle\b/);
 });

@@ -614,19 +614,6 @@ kbd {
   width: 20px;
   height: 20px;
 }
-.meter {
-  display: flex;
-  height: 5px;
-  background: var(--line);
-  border-radius: 9px;
-  overflow: hidden;
-  margin: 8px 4px 0;
-}
-.meter > span {
-  display: block;
-  min-width: 3px;
-  border-radius: inherit;
-}
 .cards.rows {
   grid-template-columns: 1fr;
   gap: 14px;
@@ -901,13 +888,6 @@ input[type="color"] {
 .body {
   padding: 18px 24px 26px;
 }
-.rating {
-  margin-bottom: 14px;
-}
-.rating .meter {
-  flex: 1;
-  margin: 0;
-}
 .desc {
   white-space: pre-line;
   overflow-wrap: anywhere;
@@ -938,11 +918,7 @@ body:not(:has(.detail)) .cards:not(.rows) [data-moving="true"] .face,
 body:not(:has(.rows)) .hero {
   view-transition-name: item-cover;
 }
-body:not(:has(.detail)) .cards:not(.rows) [data-moving="true"] .meter,
-body:not(:has(.rows)) .rating .meter {
-  view-transition-name: item-score;
-}
-/* In a row only the thumbnail travels. Keep the wide text and score in place. */
+/* In a row only the thumbnail travels. Keep the wide text in place. */
 body:not(:has(.detail)) .rows [data-moving="true"] .cover,
 body:has(.rows) .hero {
   view-transition-name: list-cover;
@@ -951,8 +927,7 @@ body:has(.rows) .detail {
   view-transition-name: list-panel;
 }
 ::view-transition-group(list-cover),
-::view-transition-group(item-cover),
-::view-transition-group(item-score) {
+::view-transition-group(item-cover) {
   animation-duration: 0.42s;
   animation-timing-function: cubic-bezier(0.22, 0.74, 0.19, 1);
 }
@@ -1145,10 +1120,6 @@ body:has(.rows) .detail {
   .pill svg {
     width: 14px;
     height: 14px;
-  }
-  .meter {
-    height: 4px;
-    margin: 6px 3px 0;
   }
   .sheet {
     padding: 17px;
@@ -1349,9 +1320,6 @@ body:has(.rows) .detail {
   .stack > div:nth-child(n + 5),
   .stack .copy,
   .stack .cover:after,
-  .stack .meter {
-    display: none;
-  }
   .stack > div:nth-child(odd) {
     transform: translateY(8%);
   }

@@ -8,7 +8,12 @@ import {
   postgresSchema,
   sqliteSchema,
 } from "../lib/db.ts";
-import { bearerToken, hashToken, mintToken, tokenPrefix } from "../lib/tokens.ts";
+import {
+  bearerToken,
+  hashToken,
+  mintToken,
+  tokenPrefix,
+} from "../lib/tokens.ts";
 
 const postgresUrl = process.env.TEST_DATABASE_URL || "";
 
@@ -106,7 +111,6 @@ function defineTokenTests(label, options = {}) {
           author: "Artist",
           description: "",
           image: "",
-          score: null,
           tags: ["music"],
           added: Date.now(),
           links: [{ name: "Site", url: "https://example.com" }],
@@ -120,10 +124,7 @@ function defineTokenTests(label, options = {}) {
         assert.equal(await db.touchApiToken(otherToken.token), "other");
         assert.equal(await db.revokeApiToken("other", ownerToken.id), false);
         assert.equal(await db.touchApiToken(ownerToken.token), "owner");
-        assert.equal(
-          (await db.read("other")).items.length,
-          0,
-        );
+        assert.equal((await db.read("other")).items.length, 0);
         assert.equal((await db.read("owner")).items[0].title, "Album");
       });
     },
