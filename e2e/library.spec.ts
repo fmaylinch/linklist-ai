@@ -14,19 +14,29 @@ test("guest library, motion, filtering, custom tags and offline reload", async (
   await page.screenshot({ path: "test-results/sign-in.png" });
   await page.getByText("Explore demo").click();
   await expect(page.locator("article")).toHaveCount(6);
+  await expect(page.getByRole("heading", { name: "All items" })).toBeVisible();
+  await expect(page.locator(".heading.desktop span")).toHaveText("6");
   await expect(page.locator("aside .brand small")).toHaveText("v" + version);
   await expect(page.getByRole("button", { name: /favorite/i })).toHaveCount(0);
   await page.screenshot({ path: "test-results/library.png", fullPage: true });
   await page.getByText("In Rainbows", { exact: true }).click();
   await expect(page.getByRole("dialog")).toContainText("Spotify");
   await expect(page.getByRole("button", { name: /favorite/i })).toHaveCount(0);
+  await expect(page.getByRole("meter")).toHaveCount(0);
   await page.waitForTimeout(600);
   await page.screenshot({ path: "test-results/detail.png" });
   await page.getByRole("button", { name: "Back to items" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   const input = page.getByPlaceholder("Filter by keyword or .tag");
+  await input.fill("Title");
+  await expect(page.locator("article")).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Items", exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".heading.desktop span")).toHaveText("0/6");
   await input.fill("soft cult .music .cd");
   await expect(page.locator("article")).toHaveCount(1);
+  await expect(page.locator(".heading.desktop span")).toHaveText("1/6");
   await page.getByRole("button", { name: "Edit cd", exact: true }).click();
   await page.getByLabel("Tag name").fill("disc");
   await page.getByRole("button", { name: "Star", exact: true }).click();
@@ -96,7 +106,6 @@ test("single-column rows expand only their artwork and return to the same positi
     expect(
       groups.filter((name) => name === "::view-transition-group(list-cover)"),
     ).toHaveLength(2);
-    expect(groups).not.toContain("::view-transition-group(item-score)");
     expect(await cover.boundingBox()).toEqual(art);
   }
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -213,7 +222,6 @@ test("private accounts, edits, conflict handling and revocable public links", as
         tags: ["cd", "rock"],
         description: "Studio album",
         image: "",
-        score: 83,
       },
     }),
   );

@@ -19,7 +19,6 @@ const item = {
   author: "Artist",
   description: "Studio album",
   image: "",
-  score: 83,
   date: "1999-02-18",
   tags: ["music", "cd"],
   // Past INT32_MAX — the value that failed in production under INTEGER.
@@ -37,11 +36,12 @@ test("item added timestamps use BIGINT so millisecond values fit Postgres INTEGE
     postgresMigrate,
     /ALTER TABLE linklist_items ALTER COLUMN added TYPE BIGINT/,
   );
-  assert.match(postgresSchema, /\bscore\s+INTEGER\b/);
   assert.doesNotMatch(
     postgresSchema.split("CREATE TABLE IF NOT EXISTS linklist_tags")[1],
     /\badded\b/,
   );
+  assert.doesNotMatch(postgresSchema, /\bscore\b/);
+  assert.doesNotMatch(sqliteSchema, /\bscore\b/);
   assert.ok(1798706812988 > 2147483647);
 });
 
@@ -68,9 +68,8 @@ test(
       await client.query("INSERT INTO linklist_json_bind VALUES ($1)", [
         JSON.stringify(links),
       ]);
-      const row = (
-        await client.query("SELECT links FROM linklist_json_bind")
-      ).rows[0];
+      const row = (await client.query("SELECT links FROM linklist_json_bind"))
+        .rows[0];
       assert.deepEqual(row.links, links);
       await client.query("COMMIT");
     } finally {
@@ -87,9 +86,7 @@ function sqliteHarness() {
     db: createStore(local, null),
     async tagId(owner, name) {
       return local
-        .prepare(
-          "SELECT id FROM linklist_tags WHERE owner_id=? AND name=?",
-        )
+        .prepare("SELECT id FROM linklist_tags WHERE owner_id=? AND name=?")
         .get(owner, name).id;
     },
     async itemTagIds(id) {
@@ -158,30 +155,23 @@ async function postgresHarness() {
 }
 
 function defineStoreTests(label, createHarness, options = {}) {
-  test(
-    `store (${label}): items keep links and tags`,
-    options,
-    async () => {
-      const h = await createHarness();
-      try {
-        assert.equal(await h.db.upsertItem("owner", item), true);
-        const library = await h.db.read("owner");
-        assert.equal(library.items.length, 1);
-        assert.deepEqual(library.items[0].links, item.links);
-        assert.deepEqual(library.items[0].tags.sort(), ["cd", "music"]);
-        assert.deepEqual(
-          library.tags.map((t) => t.name).sort(),
-          ["cd", "music"],
-        );
-        assert.deepEqual(await h.rawLinks("item-1"), item.links);
-        assert.equal(library.items[0].added, item.added);
-        assert.equal(typeof library.items[0].added, "number");
-        assert.match(searchText(item), /album/);
-      } finally {
-        await h.close();
-      }
-    },
-  );
+  test(`store (${label}): items keep links and tags`, options, async () => {
+    const h = await createHarness();
+    try {
+      assert.equal(await h.db.upsertItem("owner", item), true);
+      const library = await h.db.read("owner");
+      assert.equal(library.items.length, 1);
+      assert.deepEqual(library.items[0].links, item.links);
+      assert.deepEqual(library.items[0].tags.sort(), ["cd", "music"]);
+      assert.deepEqual(library.tags.map((t) => t.name).sort(), ["cd", "music"]);
+      assert.deepEqual(await h.rawLinks("item-1"), item.links);
+      assert.equal(library.items[0].added, item.added);
+      assert.equal(typeof library.items[0].added, "number");
+      assert.match(searchText(item), /album/);
+    } finally {
+      await h.close();
+    }
+  });
 
   test(
     `store (${label}): owner checks block foreign writes`,
@@ -238,10 +228,10 @@ function defineStoreTests(label, createHarness, options = {}) {
       const h = await createHarness();
       try {
         await h.db.upsertItem("owner", item);
-        assert.deepEqual(
-          (await h.db.ownerTagNames("owner")).sort(),
-          ["cd", "music"],
-        );
+        assert.deepEqual((await h.db.ownerTagNames("owner")).sort(), [
+          "cd",
+          "music",
+        ]);
         const musicId = await h.tagId("owner", "music");
         const token = crypto.randomUUID();
         await h.db.upsertFilter("owner", {
@@ -339,7 +329,6 @@ test(
         author: "Travis Knight",
         description: "Stop-motion fantasy",
         image: "https://example.com/cover.jpg",
-        score: 80,
         date: "2026",
         tags: ["film", "animation"],
         added: Date.now(),
@@ -361,7 +350,6 @@ test(
       const edited = {
         ...created,
         title: "Wildwood (edited)",
-        score: 90,
         tags: ["film"],
         links: [
           ...created.links,

@@ -3,10 +3,7 @@ import assert from "node:assert/strict";
 import { extract, finalizeImport, scrape } from "../lib/import.ts";
 import { itemDate, librarySchema, match, shared } from "../lib/model.ts";
 import { sample } from "../lib/demo.ts";
-import {
-  largerPoster,
-  preferPoster,
-} from "../lib/importers/common.ts";
+import { largerPoster, preferPoster } from "../lib/importers/common.ts";
 
 const fa = "https://m.filmaffinity.com/uk/film119235.html";
 const lb = "https://letterboxd.com/film/wildwood-2026/";
@@ -41,7 +38,6 @@ test("FilmAffinity follows the desktop format, using the synopsis and film credi
   assert.deepEqual(film, {
     title: "Wildwood",
     author: "Travis Knight",
-    score: 79,
     date: "2026-10-23",
     image: "https://www.filmaffinity.com/poster.jpg",
     description: "Full synopsis.",
@@ -64,7 +60,6 @@ test("Letterboxd prefers the JSON-LD portrait poster over the og:image backdrop"
   );
   assert.equal(film.author, "Travis Knight");
   assert.equal(film.title, "Wildwood");
-  assert.equal(film.score, 87);
   assert.equal(film.date, "2026-10-11");
   assert.equal(film.image, lbPoster);
   assert.deepEqual(film.tags, ["film"]);
@@ -80,7 +75,6 @@ test("Letterboxd handles missing structured data and no ratings", () => {
   );
   assert.equal(film.author, "A, B");
   assert.equal(film.date, "2026");
-  assert.equal(film.score, null);
   assert.deepEqual(film.tags, ["film"]);
   assert.deepEqual(film.genres, ["animation"]);
 });
@@ -91,7 +85,6 @@ test("finalizeImport keeps type tags and only library-matching genres", () => {
     author: "Travis Knight",
     description: "",
     image: lbPoster,
-    score: 87,
     tags: ["film"],
     genres: ["animation", "adventure", "sci-fi"],
   };
@@ -112,7 +105,7 @@ test("preferPoster and largerPoster pick portrait artwork", () => {
   );
 });
 
-test("blocked IMDb requests use only the exact title ID and normalize low ratings on a ten-point scale", async () => {
+test("blocked IMDb requests use only the exact title ID for the Cinemeta fallback", async () => {
   const requests = [];
   const film = await scrape(
     imdb + "?ref_=private",
@@ -146,7 +139,6 @@ test("blocked IMDb requests use only the exact title ID and normalize low rating
     author: "Travis Knight",
     image: "https://images.metahub.space/poster/medium/tt2056785/img",
     date: "2026-10-23",
-    score: 43,
     tags: ["film"],
     genres: ["fantasy"],
     source: "Cinemeta",
@@ -163,7 +155,6 @@ test("IMDb skips the fallback for complete metadata, and rejects mismatched IDs 
     body: `<script type="application/ld+json">{"@type":"Movie","name":"Wildwood","director":{"name":"Travis Knight"},"datePublished":"2026","image":"/cover.jpg","description":"Woods","genre":["Animation"],"aggregateRating":{"ratingValue":4.1}}</script>`,
   }));
   assert.equal(film.image, "https://www.imdb.com/cover.jpg");
-  assert.equal(film.score, 41);
   assert.deepEqual(film.tags, ["film"]);
   assert.deepEqual(film.genres, ["animation"]);
   assert.equal(film.source, undefined);

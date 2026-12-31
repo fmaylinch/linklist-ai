@@ -1,11 +1,5 @@
 import type { CheerioAPI } from "cheerio";
-import {
-  firstDate,
-  imageUrl,
-  scoreOf,
-  tagsOf,
-  type Metadata,
-} from "./common.ts";
+import { firstDate, imageUrl, tagsOf, type Metadata } from "./common.ts";
 
 export function isFilmAffinity(url: URL) {
   return (
@@ -57,9 +51,6 @@ export function filmAffinity(
     author: props("director").join(", ").slice(0, 180) || data.author,
     description: props("description")[0]?.slice(0, 4000) || data.description,
     date: firstDate(theatrical, data.date, year),
-    score:
-      scoreOf(props("ratingValue")[0] ?? $("#movie-rat-avg").text(), 10) ??
-      data.score,
     image:
       imageUrl(poster.closest("a.lightbox").attr("href"), url.href) ||
       imageUrl(poster.attr("src"), url.href) ||

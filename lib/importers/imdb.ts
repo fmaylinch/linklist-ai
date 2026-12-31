@@ -3,7 +3,6 @@ import {
   firstDate,
   largerPoster,
   preferPoster,
-  scoreOf,
   tagsOf,
   type Metadata,
 } from "./common.ts";
@@ -25,8 +24,7 @@ export async function enrichIMDb(
     original?.author &&
     original.image &&
     original.date &&
-    original.description &&
-    original.score !== null
+    original.description
   )
     return original;
 
@@ -53,7 +51,6 @@ export async function enrichIMDb(
           original?.description || display(meta.description).slice(0, 4000),
         tags: tagsOf(kind === "movie" ? "film" : "tv"),
         genres: tagsOf(original?.genres, meta.genres ?? meta.genre),
-        score: original?.score ?? scoreOf(meta.imdbRating, 10),
         ...(date && { date }),
         source: "Cinemeta",
       };

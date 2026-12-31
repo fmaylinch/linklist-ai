@@ -35,7 +35,7 @@ import {
   type Tag,
 } from "../lib/model";
 import { useLibrary } from "./storage";
-import { Brand, Cover, Mark, Meter, Modal, errorText } from "./ui";
+import { Brand, Cover, Mark, Modal, errorText } from "./ui";
 import { Account, ApiTokens, FilterForm, TagForm, ItemForm } from "./forms";
 
 type Panel = "account" | "login" | "item" | "filter" | "tag";
@@ -168,13 +168,16 @@ export default function Library({ share }: { share?: string }) {
   results.sort((a, b) =>
     sort === "Title"
       ? a.title.localeCompare(b.title)
-      : sort === "Highest score"
-        ? (b.score ?? -1) - (a.score ?? -1)
-        : sort === "Newest date"
-          ? (b.date ?? "").localeCompare(a.date ?? "")
-          : b.added - a.added,
+      : sort === "Newest date"
+        ? (b.date ?? "").localeCompare(a.date ?? "")
+        : b.added - a.added,
   );
-  const heading = state.sharedName || active?.name || "All items";
+  const filtered = Boolean(query.trim());
+  const heading =
+    state.sharedName || active?.name || (filtered ? "Items" : "All items");
+  const countLabel = filtered
+    ? results.length + "/" + lib.items.length
+    : String(results.length);
   function apply(f?: Saved) {
     select(f?.id || "");
     search(f?.query || "");
@@ -392,7 +395,7 @@ export default function Library({ share }: { share?: string }) {
             </div>
             <div className="heading desktop">
               <h1>{heading}</h1>
-              <span>{results.length}</span>
+              <span>{countLabel}</span>
             </div>
             {guest && (
               <button className="textBtn quickSignIn" onClick={login}>
@@ -412,7 +415,7 @@ export default function Library({ share }: { share?: string }) {
           </header>
           <div className="mobile heading">
             <h1>{heading}</h1>
-            <span>{results.length}</span>
+            <span>{countLabel}</span>
             {profile}
           </div>
           {offline && (
@@ -465,12 +468,7 @@ export default function Library({ share }: { share?: string }) {
                 value={sort}
                 onChange={(e) => order(e.target.value)}
               >
-                {[
-                  "Recently added",
-                  "Newest date",
-                  "Title",
-                  "Highest score",
-                ].map((v) => (
+                {["Recently added", "Newest date", "Title"].map((v) => (
                   <option key={v}>{v}</option>
                 ))}
               </select>
@@ -529,7 +527,6 @@ export default function Library({ share }: { share?: string }) {
                     {chips(item)}
                   </div>
                 </div>
-                <Meter score={item.score} />
               </motion.article>
             ))}
           </div>
@@ -565,12 +562,6 @@ export default function Library({ share }: { share?: string }) {
               </div>
             </motion.div>
             <div className="body">
-              {detail.score !== null && (
-                <div className="row rating">
-                  <Meter score={detail.score} />
-                  <b>{detail.score}</b>
-                </div>
-              )}
               <motion.div
                 initial={{ opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}

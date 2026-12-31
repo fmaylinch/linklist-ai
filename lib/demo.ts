@@ -1,10 +1,9 @@
 import type { Library, Item } from "./model.ts";
-const entries: [string, string, string, number, string, string, string][] = [
+const entries: [string, string, string, string, string, string][] = [
   [
     "See You in the Dark",
     "Softcult",
     "music cd",
-    91,
     "A six-song EP filled with hazy guitars and close harmonies.",
     "Bandcamp",
     "https://softcult.bandcamp.com/album/see-you-in-the-dark",
@@ -13,7 +12,6 @@ const entries: [string, string, string, number, string, string, string][] = [
     "Dune: Part Two",
     "Denis Villeneuve",
     "film sci-fi",
-    86,
     "A young exile in the desert faces a choice between the people he loves and the future he fears.",
     "IMDb",
     "https://www.imdb.com/title/tt15239678/",
@@ -22,7 +20,6 @@ const entries: [string, string, string, number, string, string, string][] = [
     "The Creative Act",
     "Rick Rubin",
     "books creativity",
-    77,
     "Short reflections on noticing, experimenting, and building a creative practice.",
     "Publisher",
     "https://www.penguinrandomhouse.com/books/717356/the-creative-act-by-rick-rubin/",
@@ -31,7 +28,6 @@ const entries: [string, string, string, number, string, string, string][] = [
     "In Rainbows",
     "Radiohead",
     "music vinyl",
-    95,
     "Radiohead’s seventh album moves from the restless rhythms of “15 Step” to the quiet piano of “Videotape.”",
     "Spotify",
     "https://open.spotify.com/album/5vkqYmiPBYLaalcmjujWxK",
@@ -40,7 +36,6 @@ const entries: [string, string, string, number, string, string, string][] = [
     "Perfect Days",
     "Wim Wenders",
     "film drama",
-    70,
     "Days in Tokyo unfold through small rituals, old cassette tapes, and the play of sunlight through leaves.",
     "Letterboxd",
     "https://letterboxd.com/film/perfect-days-2023/",
@@ -49,7 +44,6 @@ const entries: [string, string, string, number, string, string, string][] = [
     "Forms of Light",
     "Studio Koto",
     "design web",
-    52,
     "A study of sculptural forms exploring light and shadow across a single shade of blue.",
     "Koto",
     "https://koto.studio/",
@@ -57,12 +51,11 @@ const entries: [string, string, string, number, string, string, string][] = [
 ];
 export function sample(): Library {
   const items = entries.map(
-    ([title, author, tags, score, description, name, url], idx): Item => ({
+    ([title, author, tags, description, name, url], idx): Item => ({
       id: "sample" + idx,
       title,
       author,
       tags: tags.split(" "),
-      score,
       description,
       image: "/covers/" + idx + ".webp",
       links: [{ name, url }],

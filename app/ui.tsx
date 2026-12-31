@@ -34,7 +34,7 @@ import {
   Link2,
   Image as ImageIcon,
 } from "lucide-react";
-import { color, type Tag, type Item } from "../lib/model";
+import { type Tag, type Item } from "../lib/model";
 import { version } from "../package.json";
 import { names, pageSize } from "../lib/generated-icons/names";
 import { loaders } from "../lib/generated-icons/loaders";
@@ -164,21 +164,6 @@ export function Cover({ item }: { item: Pick<Item, "image"> }) {
       ) : (
         <ImageIcon size={54} />
       )}
-    </span>
-  );
-}
-export function Meter({ score }: { score: Item["score"] }) {
-  return score === null ? null : (
-    <span
-      className="meter"
-      role="meter"
-      aria-label="Score"
-      aria-valuenow={score}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      title={score + " / 100"}
-    >
-      <span style={{ background: color(score), width: score + "%" }} />
     </span>
   );
 }

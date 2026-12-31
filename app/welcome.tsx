@@ -1,7 +1,7 @@
 import { ArrowUpRight } from "lucide-react";
 import { sample } from "../lib/demo";
 import { Account } from "./forms";
-import { Brand, Cover, Meter } from "./ui";
+import { Brand, Cover } from "./ui";
 
 const art = sample().items;
 export function Welcome({
@@ -26,7 +26,6 @@ export function Welcome({
                     <p>{item.author}</p>
                   </div>
                 </div>
-                <Meter score={item.score} />
               </div>
             );
           })}
