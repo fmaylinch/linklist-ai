@@ -179,7 +179,7 @@ test("private accounts, edits, conflict handling and revocable public links", as
         date: expect.stringMatching(/^2026/),
         image: expect.stringMatching(/^https:/),
         description: expect.stringMatching(/Prue/),
-        tags: expect.arrayContaining(["film", "animation"]),
+        tags: ["film"],
       });
     }
   }

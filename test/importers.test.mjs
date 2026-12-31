@@ -3,10 +3,18 @@ import assert from "node:assert/strict";
 import { extract, scrape } from "../lib/import.ts";
 import { itemDate, librarySchema, match, shared } from "../lib/model.ts";
 import { sample } from "../lib/demo.ts";
+import {
+  largerPoster,
+  preferPoster,
+} from "../lib/importers/common.ts";
 
 const fa = "https://m.filmaffinity.com/uk/film119235.html";
 const lb = "https://letterboxd.com/film/wildwood-2026/";
 const imdb = "https://m.imdb.com/title/tt2056785/";
+const lbBackdrop =
+  "https://a.ltrbxd.com/resized/sm/upload/kz/x8/8m/qv/wildwood-1200-1200-675-675-crop-000000.jpg";
+const lbPoster =
+  "https://a.ltrbxd.com/resized/film-poster/7/0/9/4/6/0/709460-wildwood-2026-0-600-0-900-crop.jpg";
 
 test("FilmAffinity follows the desktop format, using the synopsis and film credits instead of reviews", async () => {
   const film = await scrape(fa, async (url) => {
@@ -15,6 +23,7 @@ test("FilmAffinity follows the desktop format, using the synopsis and film credi
       url: url.href,
       body: `
     <meta property="og:title" content="Wildwood (2026)">
+    <meta property="og:image" content="https://example.com/backdrop-wide.jpg">
     <meta name="description" content="Genre: Animation | Synopsis: Short...">
     <div itemscope itemtype="http://schema.org/Movie">
     <h1><span itemprop="name">Wildwood</span></h1>
@@ -36,17 +45,18 @@ test("FilmAffinity follows the desktop format, using the synopsis and film credi
     date: "2026-10-23",
     image: "https://www.filmaffinity.com/poster.jpg",
     description: "Full synopsis.",
-    tags: ["film", "animation", "fantasy"],
+    tags: ["film"],
   });
 });
 
-test("Letterboxd reads commented JSON-LD and prefers the film over a review", () => {
+test("Letterboxd prefers the JSON-LD portrait poster over the og:image backdrop", () => {
   const film = extract(
     `<meta property="og:title" content="Wildwood (2026)">
+  <meta property="og:image" content="${lbBackdrop}">
   <script type="application/ld+json">{"@type":"Review","author":"A critic"}</script>
   <script type="application/ld+json">
   /* <![CDATA[ */
-  {"@type":"Movie","name":"Wildwood","director":[{"name":"Travis Knight"}],"genre":["Animation","Adventure"],"dateCreated":"2026-10-11","aggregateRating":{"ratingValue":4.34,"worstRating":0.5,"bestRating":5}}
+  {"@type":"Movie","name":"Wildwood","director":[{"name":"Travis Knight"}],"genre":["Animation","Adventure"],"image":"${lbPoster}","dateCreated":"2026-10-11","aggregateRating":{"ratingValue":4.34,"worstRating":0.5,"bestRating":5}}
   /* ]]> */
   </script>`,
     lb,
@@ -55,7 +65,8 @@ test("Letterboxd reads commented JSON-LD and prefers the film over a review", ()
   assert.equal(film.title, "Wildwood");
   assert.equal(film.score, 87);
   assert.equal(film.date, "2026-10-11");
-  assert.deepEqual(film.tags, ["film", "animation", "adventure"]);
+  assert.equal(film.image, lbPoster);
+  assert.deepEqual(film.tags, ["film"]);
 });
 
 test("Letterboxd handles missing structured data and no ratings", () => {
@@ -68,7 +79,15 @@ test("Letterboxd handles missing structured data and no ratings", () => {
   assert.equal(film.author, "A, B");
   assert.equal(film.date, "2026");
   assert.equal(film.score, null);
-  assert.deepEqual(film.tags, ["film", "animation"]);
+  assert.deepEqual(film.tags, ["film"]);
+});
+
+test("preferPoster and largerPoster pick portrait artwork", () => {
+  assert.equal(preferPoster(lbBackdrop, lbPoster), lbPoster);
+  assert.equal(
+    largerPoster("https://images.metahub.space/poster/small/tt2056785/img"),
+    "https://images.metahub.space/poster/medium/tt2056785/img",
+  );
 });
 
 test("blocked IMDb requests use only the exact title ID and normalize low ratings on a ten-point scale", async () => {
@@ -85,7 +104,7 @@ test("blocked IMDb requests use only the exact title ID and normalize low rating
             imdb_id: "tt2056785",
             name: "Wildwood",
             director: ["Travis Knight"],
-            poster: "https://example.com/image.jpg",
+            poster: "https://images.metahub.space/poster/small/tt2056785/img",
             description: "Synopsis.",
             genres: ["Fantasy"],
             imdbRating: "4.3",
@@ -103,10 +122,10 @@ test("blocked IMDb requests use only the exact title ID and normalize low rating
     title: "Wildwood",
     description: "Synopsis.",
     author: "Travis Knight",
-    image: "https://example.com/image.jpg",
+    image: "https://images.metahub.space/poster/medium/tt2056785/img",
     date: "2026-10-23",
     score: 43,
-    tags: ["film", "fantasy"],
+    tags: ["film"],
     source: "Cinemeta",
   });
 });
@@ -114,10 +133,11 @@ test("blocked IMDb requests use only the exact title ID and normalize low rating
 test("IMDb skips the fallback for complete metadata, and rejects mismatched IDs or unrelated hosts", async () => {
   const film = await scrape(imdb, async (url) => ({
     url: url.href,
-    body: `<script type="application/ld+json">{"@type":"Movie","name":"Wildwood","director":{"name":"Travis Knight"},"datePublished":"2026","image":"/cover.jpg","description":"Woods","aggregateRating":{"ratingValue":4.1}}</script>`,
+    body: `<script type="application/ld+json">{"@type":"Movie","name":"Wildwood","director":{"name":"Travis Knight"},"datePublished":"2026","image":"/cover.jpg","description":"Woods","genre":["Animation"],"aggregateRating":{"ratingValue":4.1}}</script>`,
   }));
   assert.equal(film.image, "https://www.imdb.com/cover.jpg");
   assert.equal(film.score, 41);
+  assert.deepEqual(film.tags, ["film"]);
   assert.equal(film.source, undefined);
   await assert.rejects(
     scrape(imdb, async (url, _, json) => ({

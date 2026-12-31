@@ -1,5 +1,12 @@
 import type { CheerioAPI } from "cheerio";
-import { firstDate, scoreOf, tagsOf, type Metadata } from "./common.ts";
+import {
+  firstDate,
+  imageUrl,
+  preferPoster,
+  scoreOf,
+  tagsOf,
+  type Metadata,
+} from "./common.ts";
 
 export function isLetterboxd(url: URL) {
   return (
@@ -18,6 +25,11 @@ export function letterboxd($: CheerioAPI, data: Metadata): Metadata {
   const rating = $('meta[name="twitter:data2"]')
     .attr("content")
     ?.match(/^([\d.,]+) out of 5$/);
+  // Prefer the portrait film-poster over the landscape og:image backdrop.
+  const pagePoster = imageUrl(
+    $(".film-poster img, .poster img, img.image").first().attr("src") ||
+      $(".film-poster img, .poster img").first().attr("data-src"),
+  );
   return {
     ...data,
     title: text("h1.primaryname")[0]?.slice(0, 256) || data.title,
@@ -27,7 +39,8 @@ export function letterboxd($: CheerioAPI, data: Metadata): Metadata {
       $('meta[name="twitter:data1"]').attr("content")?.slice(0, 180) ||
       "",
     date: data.date ?? firstDate(text(".releasedate")[0]),
-    tags: tagsOf("film", data.tags, text('a[href^="/films/genre/"]')),
+    image: preferPoster(data.image, pagePoster) || data.image || pagePoster,
+    tags: tagsOf("film"),
     score: data.score ?? scoreOf(rating?.[1], 5),
     description:
       data.description || text(".truncate p")[0]?.slice(0, 4000) || "",

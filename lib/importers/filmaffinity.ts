@@ -62,12 +62,8 @@ export function filmAffinity(
       data.score,
     image:
       imageUrl(poster.closest("a.lightbox").attr("href"), url.href) ||
-      data.image ||
-      imageUrl(poster.attr("src"), url.href),
-    tags: tagsOf(
-      scope.is('[itemtype$="/TVSeries"]') ? "tv" : "film",
-      props("genre"),
-      data.tags,
-    ),
+      imageUrl(poster.attr("src"), url.href) ||
+      data.image,
+    tags: tagsOf(scope.is('[itemtype$="/TVSeries"]') ? "tv" : "film"),
   };
 }
