@@ -5,6 +5,7 @@ import {
   deleteTag,
   librarySchema,
   match,
+  searchText,
   shared,
   withItem,
 } from "../lib/model.ts";
@@ -22,6 +23,8 @@ test("AND across ordinary fields, exact tag intersection, independent of case an
   assert.deepEqual(find("vinyl"), []);
   assert.deepEqual(find("radio piano spotify 95"), ["Radiohead"]);
   assert.deepEqual(find("2025-10-20"), ["Softcult"]);
+  assert.match(searchText(lib.items[0]), /softcult/);
+  assert.doesNotMatch(searchText(lib.items[0]), /[A-Z]/);
 });
 test("tag changes propagate to cards and saved queries without modifying other tags", () => {
   const lib = changeTag(

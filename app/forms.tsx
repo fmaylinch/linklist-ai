@@ -14,10 +14,8 @@ import {
 import {
   itemDate,
   normalizeTag,
-  changeTag,
   deleteTag,
-  librarySchema,
-  withItem,
+  itemSchema,
   type Library,
   type Tag,
   type Item,
@@ -25,10 +23,10 @@ import {
 } from "../lib/model";
 import { IconPicker } from "./icon-picker";
 import { Mark, Cover, errorText } from "./ui";
-import { request } from "./storage";
+import { request, type LibraryAPI } from "./storage";
 type Editor = {
   lib: Library;
-  save: (lib: Library) => Promise<void>;
+  api: LibraryAPI;
   close: () => void;
 };
 function Failure({ message }: { message: string }) {
@@ -147,7 +145,7 @@ export function Account({
 }
 export function TagForm({
   lib,
-  save,
+  api,
   close,
   tag,
   after,
@@ -158,10 +156,10 @@ export function TagForm({
     [color, paint] = useState(tag?.color),
     [icon, pick] = useState(tag?.icon),
     [error, fail] = useState("");
-  async function commit(next: Library, value?: string) {
+  async function commit(run: () => Promise<void>, value?: string) {
     setSaving(true);
     try {
-      await save(next);
+      await run();
       after(value);
       close();
     } catch (err) {
@@ -170,10 +168,7 @@ export function TagForm({
     }
   }
   if (tag && confirming) {
-    const { library, items, filters, removed, links } = deleteTag(
-      lib,
-      tag.name,
-    );
+    const { items, filters, removed, links } = deleteTag(lib, tag.name);
     return (
       <div className="settings">
         <div role="alert" className="tagImpact">
@@ -219,7 +214,7 @@ export function TagForm({
             type="button"
             className="danger"
             disabled={saving}
-            onClick={() => commit(library)}
+            onClick={() => commit(() => api.deleteTag(tag.name))}
           >
             <Trash2 size={17} />
             {saving ? "Deleting…" : "Delete tag"}
@@ -238,8 +233,9 @@ export function TagForm({
           lib.tags.some((t) => t.name === value && t.name !== tag?.name)
         )
           return fail("Use a unique tag name.");
+        const next = { name: value, color, icon };
         await commit(
-          changeTag(lib, { name: value, color, icon }, tag?.name),
+          () => api.upsertTag(next, tag?.name),
           value,
         );
       }}
@@ -313,8 +309,7 @@ export function TagForm({
   );
 }
 export function FilterForm({
-  lib,
-  save,
+  api,
   close,
   filter,
   query,
@@ -350,10 +345,7 @@ export function FilterForm({
           token,
         };
         try {
-          await save({
-            ...lib,
-            filters: [f, ...lib.filters.filter((x) => x.id !== f.id)],
-          });
+          await api.upsertFilter(f);
           apply(f);
           update(f);
           fail("");
@@ -440,10 +432,7 @@ export function FilterForm({
             onClick={async () => {
               if (confirm("Delete this filter and disable its link?"))
                 try {
-                  await save({
-                    ...lib,
-                    filters: lib.filters.filter((f) => f.id !== current.id),
-                  });
+                  await api.deleteFilter(current.id);
                   apply();
                   close();
                 } catch (err) {
@@ -488,7 +477,7 @@ function fresh(url: string): Item {
 }
 export function ItemForm({
   lib,
-  save,
+  api,
   close,
   item,
   initialURL,
@@ -565,12 +554,11 @@ export function ItemForm({
         title: draft.title.trim(),
         tags: parseTags(tagText),
       };
-      const next = withItem(lib, entry);
-      if (!librarySchema.safeParse(next).success)
+      if (!itemSchema.safeParse(entry).success)
         throw Error(
           "Check the URLs, title and tags. Use web links and at most 30 tags.",
         );
-      await save(next);
+      await api.upsertItem(entry);
       close();
     } catch (err) {
       show(true);
@@ -799,10 +787,7 @@ export function ItemForm({
               onClick={async () => {
                 if (confirm("Delete this item?"))
                   try {
-                    await save({
-                      ...lib,
-                      items: lib.items.filter((i) => i.id !== item.id),
-                    });
+                    await api.deleteItem(item.id);
                     close();
                   } catch (err) {
                     fail(errorText(err));

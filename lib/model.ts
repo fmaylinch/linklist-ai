@@ -34,7 +34,7 @@ export const shortcuts = [
 // Older libraries also use Lucide aliases (Music, Podcast) and Vinyl.
 const validIcons = new Set([...names, ...shortcuts]);
 const tagName = z.string().regex(/^[\p{L}\p{M}\p{N}_+-]{1,48}$/u);
-const tagSchema = z.object({
+export const tagSchema = z.object({
   name: tagName,
   color: z
     .string()
@@ -61,7 +61,7 @@ export const itemDate = z.union([
   z.string().regex(/^\d{4}(-(0[1-9]|1[0-2]))?$/),
   z.iso.date(),
 ]);
-const itemSchema = z.object({
+export const itemSchema = z.object({
   id: z.string().min(1).max(64),
   title: z.string().trim().min(1).max(256),
   author: z.string().max(180),
@@ -80,7 +80,7 @@ const itemSchema = z.object({
     .min(1)
     .max(20),
 });
-const filterSchema = z
+export const filterSchema = z
   .object({
     id: z.uuid(),
     name: z.string().trim().min(1).max(64),
@@ -112,8 +112,9 @@ export function normalizeTag(name: string) {
     .replace(/[^\p{L}\p{M}\p{N}_+-]/gu, "")
     .slice(0, 48);
 }
-export function match(item: Item, query: string) {
-  const fields = [
+/** Lowercased, accent-stripped blob of the fields `match` searches (except tags). */
+export function searchText(item: Item) {
+  return [
     item.title,
     item.author,
     item.description,
@@ -122,15 +123,24 @@ export function match(item: Item, query: string) {
     item.score?.toString() ?? "",
     item.date ?? "",
     new Date(item.added).toJSON()?.slice(0, 10) ?? "",
-  ].map((s) => s.toLowerCase());
+  ]
+    .join(" ")
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase();
+}
+export function match(item: Item, query: string) {
+  const haystack = searchText(item);
   return query
     .trim()
     .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
     .split(/\s+/)
     .every((term) =>
       term.startsWith(".")
         ? item.tags.includes(term.slice(1))
-        : fields.some((s) => s.includes(term)),
+        : haystack.includes(term),
     );
 }
 export function shared(lib: Library, token: string) {

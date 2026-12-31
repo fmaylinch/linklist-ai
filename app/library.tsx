@@ -40,7 +40,7 @@ import { Account, FilterForm, TagForm, ItemForm } from "./forms";
 
 type Panel = "account" | "login" | "item" | "filter" | "tag";
 export default function Library({ share }: { share?: string }) {
-  const { state, save, logout, offline, failure } = useLibrary(share);
+  const { state, api, logout, offline, failure } = useLibrary(share);
   const [query, search] = useState(""),
     [selected, select] = useState(""),
     [limitTags, limit] = useState(true);
@@ -258,7 +258,7 @@ export default function Library({ share }: { share?: string }) {
       </div>
     );
   }
-  const editor = { lib, save, close };
+  const editor = { lib, api, close };
   const profile = (
     <button
       className="avatar"

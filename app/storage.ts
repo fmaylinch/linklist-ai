@@ -1,15 +1,31 @@
 import Dexie from "dexie";
 import { useEffect, useRef, useState } from "react";
-import { librarySchema, type Library } from "../lib/model";
+import {
+  changeTag,
+  deleteTag,
+  librarySchema,
+  withItem,
+  type Item,
+  type Library,
+  type Saved,
+  type Tag,
+} from "../lib/model";
 import { sample } from "../lib/demo";
 
 type User = { name: string; email: string; id: string };
 type Snapshot = {
   library: Library;
-  version: number;
   user: User | null;
   sharedName?: string;
   configured?: boolean;
+};
+export type LibraryAPI = {
+  upsertItem: (item: Item) => Promise<void>;
+  deleteItem: (id: string) => Promise<void>;
+  upsertTag: (tag: Tag, old?: string) => Promise<void>;
+  deleteTag: (name: string) => Promise<void>;
+  upsertFilter: (filter: Saved) => Promise<void>;
+  deleteFilter: (id: string) => Promise<void>;
 };
 const storage = new Dexie("linklist");
 storage.version(1).stores({ snapshots: "key" });
@@ -50,7 +66,6 @@ export function useLibrary(share?: string) {
           if (active)
             set({
               user: null,
-              version: 0,
               library: result.library,
               sharedName: result.name,
             });
@@ -59,9 +74,13 @@ export function useLibrary(share?: string) {
         const result = await request("library");
         if (!active) return;
         if (result.user) {
-          set(result);
+          const next = {
+            user: result.user,
+            library: librarySchema.parse(result.library),
+          };
+          set(next);
           await cache
-            .put({ key: "signed-in", snapshot: result })
+            .put({ key: "signed-in", snapshot: next })
             .catch(() => {});
         } else {
           await cache.delete("signed-in").catch(() => {});
@@ -70,7 +89,6 @@ export function useLibrary(share?: string) {
             set({
               ...(guest ?? {
                 library: sample(),
-                version: 0,
                 user: null,
               }),
               configured: result.configured,
@@ -81,7 +99,7 @@ export function useLibrary(share?: string) {
         if (!active) return;
         if (!share && e instanceof TypeError && !navigator.onLine) {
           const local = (await cached("signed-in")) ?? (await cached("guest"));
-          set(local ?? { library: sample(), version: 0, user: null });
+          set(local ?? { library: sample(), user: null });
           setOffline(true);
         } else setFailure((e as Error).message);
       }
@@ -111,27 +129,78 @@ export function useLibrary(share?: string) {
       window.removeEventListener("offline", disconnect);
     };
   }, [share]);
-  async function save(library: Library) {
+
+  async function commit(next: Library) {
+    if (!state || share || saving.current)
+      throw Error("Please try again in a moment.");
+    if (offline && state.user) throw Error("Reconnect to save changes.");
+    const snapshot = { ...state, library: next };
+    await cache
+      .put({
+        key: state.user ? "signed-in" : "guest",
+        snapshot,
+      })
+      .catch(() => {
+        if (!state.user) throw Error("Unable to save in this browser.");
+      });
+    set(snapshot);
+  }
+
+  async function mutate(
+    remote: () => Promise<unknown>,
+    apply: (library: Library) => Library,
+  ) {
     if (!state || share || saving.current)
       throw Error("Please try again in a moment.");
     if (offline && state.user) throw Error("Reconnect to save changes.");
     saving.current = true;
     try {
-      const { user, version } = state;
-      const result = user
-        ? await request("library", "PUT", { library, version, owner: user.id })
-        : { version: version + 1 };
-      const next = { ...state, library, version: result.version };
-      await cache
-        .put({ key: user ? "signed-in" : "guest", snapshot: next })
-        .catch(() => {
-          if (!user) throw Error("Unable to save in this browser.");
-        });
-      set(next);
+      if (state.user) await remote();
+      await commit(apply(state.library));
     } finally {
       saving.current = false;
     }
   }
+
+  const api: LibraryAPI = {
+    upsertItem: (item) =>
+      mutate(() => request("items", "PUT", item), (lib) => withItem(lib, item)),
+    deleteItem: (id) =>
+      mutate(
+        () => request("items", "DELETE", { id }),
+        (lib) => ({
+          ...lib,
+          items: lib.items.filter((item) => item.id !== id),
+        }),
+      ),
+    upsertTag: (tag, old) =>
+      mutate(
+        () => request("tags", "PUT", { tag, old }),
+        (lib) => changeTag(lib, tag, old),
+      ),
+    deleteTag: (name) =>
+      mutate(
+        () => request("tags", "DELETE", { name }),
+        (lib) => deleteTag(lib, name).library,
+      ),
+    upsertFilter: (filter) =>
+      mutate(
+        () => request("filters", "PUT", filter),
+        (lib) => ({
+          ...lib,
+          filters: [filter, ...lib.filters.filter((f) => f.id !== filter.id)],
+        }),
+      ),
+    deleteFilter: (id) =>
+      mutate(
+        () => request("filters", "DELETE", { id }),
+        (lib) => ({
+          ...lib,
+          filters: lib.filters.filter((f) => f.id !== id),
+        }),
+      ),
+  };
+
   async function logout() {
     await request("auth/sign-out", "POST", {});
     await cache.delete("signed-in").catch(() => {});
@@ -146,5 +215,5 @@ export function useLibrary(share?: string) {
     window.addEventListener("storage", reload);
     return () => window.removeEventListener("storage", reload);
   }, [share]);
-  return { state, save, logout, offline, failure };
+  return { state, api, logout, offline, failure };
 }
