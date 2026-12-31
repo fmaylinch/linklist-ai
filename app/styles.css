@@ -616,34 +616,36 @@ kbd {
 }
 .cards.rows {
   grid-template-columns: 1fr;
-  gap: 14px;
+  gap: 18px;
+  width: min(100%, 26rem);
+  margin-inline: auto;
 }
 .rows .face {
-  --art-width: min(44%, 168px);
-  aspect-ratio: auto;
-  min-height: 165px;
-  background: var(--panel);
-  color: var(--ink);
+  aspect-ratio: 2 / 3;
+  color: white;
+  background: #20212f;
   align-items: flex-end;
 }
 .rows .cover {
-  width: var(--art-width);
-}
-.rows .cover:after {
-  display: none;
+  width: 100%;
 }
 .rows .copy {
-  margin-left: var(--art-width);
-  padding: 16px;
-  text-shadow: none;
-  max-width: calc(100% - var(--art-width));
+  padding: 18px 16px 16px;
+  text-shadow: 0 1px 4px #0006;
+  max-width: 100%;
   overflow-wrap: anywhere;
 }
 .rows h2 {
-  font-size: 19px;
+  font-size: clamp(22px, 6.2vw, 30px);
+  font-weight: 770;
+  letter-spacing: -0.036em;
 }
 .rows .copy p {
-  font-size: 14px;
+  font-size: clamp(15px, 3.8vw, 19px);
+  margin-top: 4px;
+}
+.rows .copy .chips {
+  margin-top: 10px;
 }
 .empty,
 .loading {
@@ -914,57 +916,19 @@ input[type="color"] {
   margin-left: auto;
   width: 19px;
 }
-body:not(:has(.detail)) .cards:not(.rows) [data-moving="true"] .face,
-body:not(:has(.rows)) .hero {
+body:not(:has(.detail)) [data-moving="true"] .face,
+.hero {
   view-transition-name: item-cover;
 }
-/* In a row only the thumbnail travels. Keep the wide text in place. */
-body:not(:has(.detail)) .rows [data-moving="true"] .cover,
-body:has(.rows) .hero {
-  view-transition-name: list-cover;
-}
-body:has(.rows) .detail {
-  view-transition-name: list-panel;
-}
-::view-transition-group(list-cover),
 ::view-transition-group(item-cover) {
   animation-duration: 0.42s;
   animation-timing-function: cubic-bezier(0.22, 0.74, 0.19, 1);
 }
 ::view-transition-old(item-cover),
-::view-transition-new(item-cover),
-::view-transition-old(list-cover),
-::view-transition-new(list-cover) {
+::view-transition-new(item-cover) {
   height: 100%;
   object-fit: cover;
   animation-duration: 0.35s;
-}
-::view-transition-group(list-cover) {
-  z-index: 1;
-}
-::view-transition-image-pair(list-cover) {
-  overflow: clip;
-  border-radius: 16px;
-}
-:root:has(.detail)::view-transition-image-pair(list-cover) {
-  border-radius: 22px 22px 0 0;
-}
-/* Reveal the detail text once the artwork is close to its final size. */
-:root:has(.detail)::view-transition-old(list-cover),
-:root:has(.detail)::view-transition-new(list-cover) {
-  animation-delay: 0.15s;
-  animation-duration: 0.2s;
-  animation-fill-mode: both;
-}
-::view-transition-new(list-panel) {
-  animation-duration: 0.16s;
-  animation-delay: 0.2s;
-  animation-fill-mode: both;
-}
-::view-transition-old(list-panel),
-:root:not(:has(.detail))::view-transition-old(list-cover),
-:root:not(:has(.detail))::view-transition-new(list-cover) {
-  animation-duration: 0.12s;
 }
 ::view-transition-group(root) {
   animation-duration: 0.25s;
@@ -1131,8 +1095,18 @@ body:has(.rows) .detail {
     padding: 0;
     border-radius: 0;
   }
-  :root:has(.detail)::view-transition-image-pair(list-cover) {
-    border-radius: 0;
+  .rows .face {
+    aspect-ratio: 2 / 3;
+    border-radius: 16px;
+  }
+  .rows .copy {
+    padding: 18px 16px 16px;
+  }
+  .rows .copy h2 {
+    font-size: clamp(22px, 6.2vw, 30px);
+  }
+  .rows .copy p {
+    font-size: clamp(15px, 3.8vw, 19px);
   }
   .hero {
     aspect-ratio: 1.05;
@@ -1181,6 +1155,15 @@ body:has(.rows) .detail {
   }
   .copy p {
     font-size: 12px;
+  }
+  .rows .copy {
+    padding: 16px 14px 14px;
+  }
+  .rows .copy h2 {
+    font-size: 22px;
+  }
+  .rows .copy p {
+    font-size: 15px;
   }
   .field {
     gap: 6px;

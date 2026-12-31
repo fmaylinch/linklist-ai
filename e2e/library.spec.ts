@@ -59,13 +59,13 @@ test("guest library, motion, filtering, custom tags and offline reload", async (
   await expect(page.locator("article")).toHaveCount(1);
 });
 
-test("single-column rows expand only their artwork and return to the same position", async ({
+test("single-column list cards are portrait heroes and open without a date line", async ({
   page,
 }) => {
   await page.goto("/");
   await page.getByText("Explore demo").click();
   await page.getByRole("button", { name: "List view" }).click();
-  const row = page.locator(".rows article").first();
+  const card = page.locator(".rows article").first();
   const back = page.getByRole("button", { name: "Back to items" });
   const groups: string[] = [];
   await page.exposeFunction("recordGroup", (name: string) => groups.push(name));
@@ -78,39 +78,38 @@ test("single-column rows expand only their artwork and return to the same positi
       }
     });
   });
-  for (const width of [1240, 360]) {
-    await page.setViewportSize({ width, height: 820 });
-    const face = row.locator(".face");
-    const cover = row.locator(".cover");
-    await expect(face).toHaveCSS("min-height", "165px");
+  for (const width of [1240, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const face = card.locator(".face");
+    const cover = card.locator(".cover");
     const bounds = await face.boundingBox();
     const art = await cover.boundingBox();
-    const title = await row.getByRole("heading").boundingBox();
-    expect(art!.height).toBeGreaterThanOrEqual(165);
-    expect(art!.width).toBeLessThan(bounds!.width / 2);
-    const chips = await row.locator(".chips").boundingBox();
-    expect(bounds!.y + bounds!.height - (chips!.y + chips!.height)).toBeCloseTo(
-      16,
-    );
-    expect(title!.x).toBeGreaterThanOrEqual(art!.x + art!.width);
+    const title = await card.getByRole("heading").boundingBox();
+    expect(bounds!.width).toBeLessThanOrEqual(416);
+    expect(art!.width).toBeCloseTo(bounds!.width, 0);
+    expect(art!.height / art!.width).toBeGreaterThan(1.3);
+    expect(title!.x).toBeGreaterThanOrEqual(art!.x);
+    expect(title!.x).toBeLessThan(art!.x + art!.width / 2);
     groups.length = 0;
-    await row.locator(".hit").click();
+    await card.locator(".hit").click();
     await expect(page.locator(".hero")).toHaveCSS(
       "view-transition-name",
-      "list-cover",
+      "item-cover",
     );
+    await expect(page.locator(".hero time")).toHaveCount(0);
+    await expect(page.getByRole("dialog")).toContainText("Softcult");
     await expect(page.locator("[data-moving]")).toHaveCount(0);
     await back.click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.locator("[data-moving]")).toHaveCount(0);
     expect(
-      groups.filter((name) => name === "::view-transition-group(list-cover)"),
+      groups.filter((name) => name === "::view-transition-group(item-cover)"),
     ).toHaveLength(2);
     expect(await cover.boundingBox()).toEqual(art);
   }
   await page.emulateMedia({ reducedMotion: "reduce" });
   groups.length = 0;
-  await row.locator(".hit").click();
+  await card.locator(".hit").click();
   await back.click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(groups).toEqual([]);

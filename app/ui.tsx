@@ -149,11 +149,27 @@ export function Mark({
     </span>
   );
 }
-export function Cover({ item }: { item: Pick<Item, "image"> }) {
+export function Cover({
+  item,
+  tint,
+}: {
+  item: Pick<Item, "image">;
+  tint?: string;
+}) {
   const [failed, setFailed] = useState("");
+  const showImage = Boolean(item.image && item.image !== failed);
   return (
-    <span className="cover">
-      {item.image && item.image !== failed ? (
+    <span
+      className="cover"
+      style={
+        !showImage && tint
+          ? {
+              background: `linear-gradient(145deg, color-mix(in srgb, ${tint} 82%, #1c1524), color-mix(in srgb, ${tint} 38%, #09080f))`,
+            }
+          : undefined
+      }
+    >
+      {showImage ? (
         <img
           loading="lazy"
           referrerPolicy="no-referrer"

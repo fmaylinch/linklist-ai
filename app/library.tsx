@@ -508,27 +508,32 @@ export default function Library({ share }: { share?: string }) {
             </div>
           )}
           <div className={grid ? "cards" : "cards rows"}>
-            {results.map((item) => (
-              <motion.article
-                key={item.id}
-                id={"card-" + item.id}
-                whileTap={{ scale: 0.976 }}
-                className="tile"
-              >
-                <div className="face">
-                  <Cover item={item} />
-                  <div className="copy">
-                    <h2>
-                      <button className="hit" onClick={() => open(item)}>
-                        {item.title}
-                      </button>
-                    </h2>
-                    {item.author && <p>{item.author}</p>}
-                    {chips(item)}
+            {results.map((item) => {
+              const tint = item.tags
+                .map((n) => tags.get(n)?.color)
+                .find(Boolean);
+              return (
+                <motion.article
+                  key={item.id}
+                  id={"card-" + item.id}
+                  whileTap={{ scale: 0.976 }}
+                  className="tile"
+                >
+                  <div className="face">
+                    <Cover item={item} tint={tint} />
+                    <div className="copy">
+                      <h2>
+                        <button className="hit" onClick={() => open(item)}>
+                          {item.title}
+                        </button>
+                      </h2>
+                      {item.author && <p>{item.author}</p>}
+                      {chips(item)}
+                    </div>
                   </div>
-                </div>
-              </motion.article>
-            ))}
+                </motion.article>
+              );
+            })}
           </div>
         </main>
         {detail && (
@@ -542,7 +547,10 @@ export default function Library({ share }: { share?: string }) {
               }}
               className="hero"
             >
-              <Cover item={detail} />
+              <Cover
+                item={detail}
+                tint={detail.tags.map((n) => tags.get(n)?.color).find(Boolean)}
+              />
               <button
                 className="circle back"
                 aria-label="Back to items"
@@ -552,13 +560,7 @@ export default function Library({ share }: { share?: string }) {
               </button>
               <div className="copy">
                 <h2>{detail.title}</h2>
-                <p>
-                  {detail.author}
-                  {detail.author && detail.date && " · "}
-                  {detail.date && (
-                    <time dateTime={detail.date}>{detail.date}</time>
-                  )}
-                </p>
+                {detail.author && <p>{detail.author}</p>}
               </div>
             </motion.div>
             <div className="body">
