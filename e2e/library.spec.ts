@@ -647,6 +647,14 @@ test("private accounts, edits, conflict handling and revocable public links", as
   const visitor = await browser.newPage();
   await visitor.goto(url);
   await expect(visitor.locator("article")).toHaveCount(1);
+  await expect(visitor.locator(".cards")).not.toHaveClass(/rows/);
+  await visitor.getByRole("button", { name: "List view" }).click();
+  await visitor.reload();
+  await expect(visitor.locator("article")).toHaveCount(1);
+  await expect(visitor.locator(".cards")).toHaveClass(/rows/);
+  await expect(visitor.getByRole("button", { name: "List view" })).toHaveClass(
+    /chosen/,
+  );
   await expect(
     visitor.getByRole("toolbar", { name: "Tag filters" }),
   ).toBeVisible();
@@ -800,6 +808,38 @@ test("browse and search icons, save a color and restore name-only tags", async (
   await dialog.getByText("Use name only").click();
   await dialog.getByRole("button", { name: "Save tag" }).click();
   await expect(tag).toHaveText("music");
+});
+
+test("column view persists in this browser for the demo library", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByText("Explore demo").click();
+  await expect(page.locator(".cards")).not.toHaveClass(/rows/);
+  await expect(page.getByRole("button", { name: "Grid view" })).toHaveClass(
+    /chosen/,
+  );
+  await page.getByRole("button", { name: "List view" }).click();
+  await expect(page.locator(".cards")).toHaveClass(/rows/);
+  await expect(page.locator("html")).toHaveAttribute("data-view", "list");
+  await page.reload();
+  await expect(page.locator("article")).toHaveCount(6);
+  await expect(page.locator(".cards")).toHaveClass(/rows/);
+  await expect(page.getByRole("button", { name: "List view" })).toHaveClass(
+    /chosen/,
+  );
+  await page.evaluate(() => localStorage.setItem("linklist-view", "nope"));
+  await page.reload();
+  await expect(page.locator(".cards")).not.toHaveClass(/rows/);
+  await expect(page.getByRole("button", { name: "Grid view" })).toHaveClass(
+    /chosen/,
+  );
+  await page.getByRole("button", { name: "Grid view" }).click();
+  await page.reload();
+  await expect(page.locator(".cards")).not.toHaveClass(/rows/);
+  await expect(page.getByRole("button", { name: "Grid view" })).toHaveClass(
+    /chosen/,
+  );
 });
 
 test("item form tag chips toggle and de-dupe; cover sits under link label", async ({
