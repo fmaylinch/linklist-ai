@@ -59,7 +59,7 @@ test("guest library, motion, filtering, custom tags and offline reload", async (
   await expect(page.locator("article")).toHaveCount(1);
 });
 
-test("single-column list cards are portrait heroes and open without a date line", async ({
+test("single-column list cards are landscape heroes and open without a date line", async ({
   page,
 }) => {
   await page.goto("/");
@@ -87,7 +87,9 @@ test("single-column list cards are portrait heroes and open without a date line"
     const title = await card.getByRole("heading").boundingBox();
     expect(bounds!.width).toBeLessThanOrEqual(416);
     expect(art!.width).toBeCloseTo(bounds!.width, 0);
-    expect(art!.height / art!.width).toBeGreaterThan(1.3);
+    expect(art!.height / art!.width).toBeCloseTo(2 / 3, 1);
+    await expect(cover.locator("img")).toHaveCSS("object-fit", "cover");
+    await expect(cover.locator("img")).toHaveCSS("object-position", "50% 8%");
     expect(title!.x).toBeGreaterThanOrEqual(art!.x);
     expect(title!.x).toBeLessThan(art!.x + art!.width / 2);
     groups.length = 0;
