@@ -161,14 +161,22 @@ export function foldQuery(value: string) {
   return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }
 export type QueryGroup = { tags: string[]; words: string[] };
-/** Split on `|` into OR groups. Empty groups are dropped. AND is implicit in a group. */
-export function parseQuery(query: string): QueryGroup[] {
-  return foldQuery(query)
+/** Standalone `or` (any case) is the OR operator, same as `|`. */
+const OR_TOKEN = /(^|[\s|])or(?=$|[\s|])/gi;
+/** Split a query into OR groups on `|` or a standalone `or`. Empty groups stay as "". */
+export function splitQueryGroups(query: string) {
+  return query
+    .replace(OR_TOKEN, "$1|")
     .split("|")
+    .map((part) => part.trim());
+}
+/** Split on `|` or standalone `or` into OR groups. Empty groups are dropped. AND is implicit in a group. */
+export function parseQuery(query: string): QueryGroup[] {
+  return splitQueryGroups(query)
     .map((part) => {
       const tags: string[] = [];
       const words: string[] = [];
-      for (const term of part.trim().split(/\s+/).filter(Boolean)) {
+      for (const term of foldQuery(part).split(/\s+/).filter(Boolean)) {
         if (term.startsWith(".")) {
           const name = term.slice(1);
           if (name) tags.push(name);
@@ -194,7 +202,14 @@ export function queryHasTag(query: string, name: string) {
   const tag = foldQuery(name);
   return parseQuery(query).some((group) => group.tags.includes(tag));
 }
-/** Saved filters accept only `.tag` terms and `|`. */
+/** Last group uses the primary selected style; earlier OR groups use the alternate style. */
+export function queryTagTone(query: string, name: string) {
+  const tag = foldQuery(name);
+  const groups = parseQuery(query);
+  if (!groups.some((group) => group.tags.includes(tag))) return "";
+  return groups.at(-1)?.tags.includes(tag) ? "last" : "other";
+}
+/** Saved filters accept only `.tag` terms plus `|` or standalone `or`. */
 export function isTagQuery(query: string) {
   const groups = parseQuery(query);
   return (
@@ -202,20 +217,31 @@ export function isTagQuery(query: string) {
     groups.every((group) => group.tags.length > 0 && group.words.length === 0)
   );
 }
-/** Toggle `.tag` in the last OR group so chips stay simple with `|`. */
+function joinQueryGroups(groups: string[]) {
+  return groups.filter(Boolean).join(" | ");
+}
+/** Toggle `.tag` in the last OR group so chips stay simple with `|` or `or`. */
 export function toggleQueryTag(query: string, name: string) {
   const term = "." + foldQuery(name);
-  const parts = query.split("|");
-  const last = (parts.pop() ?? "").trim();
+  const parts = splitQueryGroups(query);
+  const last = parts.pop() ?? "";
   const words = last.split(/\s+/).filter(Boolean);
   const next = words.some((word) => foldQuery(word) === term)
     ? words.filter((word) => foldQuery(word) !== term)
     : [...words, term];
-  const head = parts.map((part) => part.trim()).filter(Boolean);
-  const tail = next.join(" ");
-  if (!head.length) return tail;
-  if (!tail) return head.join(" | ");
-  return [...head, tail].join(" | ");
+  return joinQueryGroups([...parts, next.join(" ")]);
+}
+/** Long-press: add `.tag` as a new OR group, or remove it when it is already its own group. */
+export function orQueryTag(query: string, name: string) {
+  const term = "." + foldQuery(name);
+  const groups = splitQueryGroups(query).filter(Boolean);
+  const own = groups.flatMap((group, i) => {
+    const tokens = group.split(/\s+/).filter(Boolean);
+    return tokens.length === 1 && foldQuery(tokens[0]) === term ? [i] : [];
+  });
+  if (own.length)
+    return joinQueryGroups(groups.filter((_, i) => !own.includes(i)));
+  return joinQueryGroups([...groups, term]);
 }
 export function shared(lib: Library, token: string) {
   const filter = lib.filters.find((f) => f.token === token);
@@ -241,9 +267,8 @@ export function updateTagQuery(query: string, old: string, name?: string) {
     .map((w) => (foldQuery(w) === term ? (name ? "." + name : "") : w))
     .join("");
   if (name) return updated.replace(/[^\S|]+/g, " ").trim();
-  return updated
-    .split("|")
-    .map((group) => group.trim().replace(/\s+/g, " "))
+  return splitQueryGroups(updated)
+    .map((group) => group.replace(/\s+/g, " ").trim())
     .filter(Boolean)
     .join(" | ");
 }
