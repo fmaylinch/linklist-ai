@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import {
   itemDate,
+  isPublicQuery,
   normalizeTag,
   parseTags,
   toggleTagText,
@@ -473,6 +474,8 @@ export function FilterForm({
         e.preventDefault();
         if (!value.trim() || !name.trim())
           return fail("Enter a name and a filter.");
+        if (token && !isPublicQuery(value))
+          return fail("Public links support tags only.");
         const f = {
           id: current?.id || crypto.randomUUID(),
           name: name.trim(),
@@ -506,7 +509,7 @@ export function FilterForm({
           value={value}
           required
           maxLength={512}
-          placeholder="soft cult .music .cd"
+          placeholder="soft cult .music .cd | .tv"
           onChange={(e) => type(e.target.value)}
         />
       </label>
@@ -520,6 +523,7 @@ export function FilterForm({
             <input
               type="checkbox"
               checked={!!token}
+              disabled={!token && !isPublicQuery(value)}
               onChange={(e) =>
                 publish(e.target.checked ? crypto.randomUUID() : null)
               }
@@ -527,9 +531,11 @@ export function FilterForm({
             <Globe size={17} /> Public link
           </label>
           <p className="hint">
-            {token
-              ? "Anyone with this link can see all current and future matches, including their descriptions and links."
-              : "Private. Only you can access this filter."}
+            {!isPublicQuery(value)
+              ? "Public links support tags only. Use .tag terms and | , without plain words."
+              : token
+                ? "Anyone with this link can see all current and future matches, including their descriptions and links."
+                : "Private. Only you can access this filter."}
           </p>
           {link && token === current?.token && (
             <div className="row">

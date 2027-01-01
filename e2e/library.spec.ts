@@ -27,7 +27,7 @@ test("guest library, motion, filtering, custom tags and offline reload", async (
   await page.screenshot({ path: "test-results/detail.png" });
   await page.getByRole("button", { name: "Back to items" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  const input = page.getByPlaceholder("Filter by keyword or .tag");
+  const input = page.getByPlaceholder("Filter by keyword, .tag or |");
   await input.fill("Title");
   await expect(page.locator("article")).toHaveCount(0);
   await expect(
@@ -206,7 +206,7 @@ test("cancel and confirm tag deletion on mobile, keeping items and cleaning up f
   await page.goto("/");
   await page.getByText("Explore demo").click();
   const menu = page.getByRole("button", { name: "Open menu" });
-  const input = page.getByPlaceholder("Filter by keyword or .tag");
+  const input = page.getByPlaceholder("Filter by keyword, .tag or |");
   await menu.click();
   await page.getByText("Movie night", { exact: true }).click();
   await expect(input).toHaveValue(".film");
@@ -329,7 +329,7 @@ test("private accounts, edits, conflict handling and revocable public links", as
   });
   expect(rewrite.ok()).toBe(true);
   await page
-    .getByPlaceholder("Filter by keyword or .tag")
+    .getByPlaceholder("Filter by keyword, .tag or |")
     .fill("1999-02 .music");
   await page.getByRole("button", { name: "Save filter" }).click();
   const dialog = page.getByRole("dialog");
@@ -391,7 +391,7 @@ test("private accounts, edits, conflict handling and revocable public links", as
   await expect(dialog).toContainText("1 public link will stop working");
   await remove.click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByPlaceholder("Filter by keyword or .tag")).toHaveValue(
+  await expect(page.getByPlaceholder("Filter by keyword, .tag or |")).toHaveValue(
     "1999-02",
   );
   await visitor.goto(newURL);
@@ -401,7 +401,7 @@ test("private accounts, edits, conflict handling and revocable public links", as
   await page.reload();
   await expect(page.getByText("Album", { exact: true })).toBeVisible();
   await page
-    .getByPlaceholder("Filter by keyword or .tag")
+    .getByPlaceholder("Filter by keyword, .tag or |")
     .fill("1999-02-18 .rock");
   await expect(page.locator("article")).toHaveCount(1);
   await page.context().setOffline(false);

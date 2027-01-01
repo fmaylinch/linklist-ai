@@ -4,10 +4,13 @@ import {
   changeTag,
   deleteTag,
   librarySchema,
+  isPublicQuery,
   match,
+  parseQuery,
   parseTags,
   searchText,
   shared,
+  toggleQueryTag,
   tagDeleteSchema,
   tagWriteSchema,
   toggleTagText,
@@ -184,6 +187,56 @@ test("non-public destinations and unsafe link schemes are excluded", () => {
   assert.equal(librarySchema.safeParse(lib).success, false);
 });
 
+test("parseQuery splits OR groups and drops empty pipe segments", () => {
+  assert.deepEqual(parseQuery(".film | .tv"), [
+    { tags: ["film"], words: [] },
+    { tags: ["tv"], words: [] },
+  ]);
+  assert.deepEqual(parseQuery("beatles .music | beatles .film"), [
+    { tags: ["music"], words: ["beatles"] },
+    { tags: ["film"], words: ["beatles"] },
+  ]);
+  assert.deepEqual(parseQuery(".film |"), [{ tags: ["film"], words: [] }]);
+  assert.deepEqual(parseQuery("| .tv"), [{ tags: ["tv"], words: [] }]);
+  assert.deepEqual(parseQuery("||"), []);
+  assert.deepEqual(parseQuery("  |  "), []);
+  assert.equal(isPublicQuery(".film | .tv"), true);
+  assert.equal(isPublicQuery(".film | .tv | .music"), true);
+  assert.equal(isPublicQuery("beatles | .film"), false);
+  assert.equal(isPublicQuery(".film wildwood"), false);
+  assert.equal(isPublicQuery("|"), false);
+  assert.equal(toggleQueryTag(".film | .tv", "music"), ".film | .tv .music");
+  assert.equal(toggleQueryTag(".film | .tv", "tv"), ".film");
+});
+test("OR groups match any alternative; public shares reject words and empty queries", () => {
+  const lib = sample();
+  const titles = (q) =>
+    lib.items.filter((i) => match(i, q)).map((i) => i.title);
+  assert.deepEqual(titles(".film | .tv"), [
+    "Dune: Part Two",
+    "Perfect Days",
+  ]);
+  assert.deepEqual(titles(".film | .tv | .music"), [
+    "See You in the Dark",
+    "Dune: Part Two",
+    "In Rainbows",
+    "Perfect Days",
+  ]);
+  assert.deepEqual(titles("beatles .music | beatles .film"), []);
+  assert.deepEqual(titles("beatles | .film"), [
+    "Dune: Part Two",
+    "Perfect Days",
+  ]);
+  assert.equal(lib.items.filter((i) => match(i, "|")).length, 6);
+  const key = crypto.randomUUID();
+  lib.filters[0].query = ".film | .music";
+  lib.filters[0].token = key;
+  assert.equal(shared(lib, key).library.items.length, 4);
+  lib.filters[0].query = "soft .music";
+  assert.equal(shared(lib, key).library.items.length, 0);
+  lib.filters[0].query = "|";
+  assert.equal(shared(lib, key).library.items.length, 0);
+});
 test("search covers title/author/description/tags only, not link URLs or labels", () => {
   const lib = sample();
   const dune = lib.items.find((i) => i.title.startsWith("Dune"));
