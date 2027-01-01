@@ -292,9 +292,11 @@ test("choosing the active sort again reverses it and shows the direction", async
     "See You in the Dark",
   ]);
   await sortButton.click();
-  await expect(
-    page.getByRole("option", { name: "Recently added" }).locator(".sortDir svg"),
-  ).toHaveClass(/lucide-arrow-up/);
+  const activeSort = page.getByRole("option", { name: "Recently added" });
+  await expect(activeSort.locator(".sortDir svg")).toHaveClass(
+    /lucide-arrow-up/,
+  );
+  expect((await activeSort.boundingBox())!.height).toBeLessThan(44);
   await page.getByRole("option", { name: "Title" }).click();
   await expect(sortButton.locator(".sortDir svg")).toHaveClass(/lucide-arrow-up/);
   expect(await titles()).toEqual([

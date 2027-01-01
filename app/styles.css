@@ -1057,13 +1057,14 @@ input[type="color"] {
   gap: 7px;
   height: 34px;
   padding: 0;
+  white-space: nowrap;
 }
 .sortMenu ul {
   position: absolute;
   top: calc(100% + 6px);
   left: 0;
   z-index: 6;
-  min-width: 168px;
+  min-width: 196px;
   margin: 0;
   padding: 6px;
   list-style: none;
@@ -1078,6 +1079,7 @@ input[type="color"] {
   gap: 8px;
   padding: 8px 10px;
   border-radius: 8px;
+  white-space: nowrap;
 }
 .sortDir {
   display: inline-flex;
