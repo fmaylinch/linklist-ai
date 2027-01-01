@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
   type LucideIcon,
@@ -188,11 +188,13 @@ export function Modal({
   close,
   children,
   detail,
+  onEscapeKeyDown,
 }: {
   title: string;
   close: () => void;
   children: ReactNode;
   detail?: boolean;
+  onEscapeKeyDown?: (event: KeyboardEvent) => void;
 }) {
   return (
     <Dialog.Root
@@ -206,6 +208,7 @@ export function Modal({
         <Dialog.Content
           className={detail ? "sheet detail" : "sheet"}
           aria-describedby={undefined}
+          onEscapeKeyDown={onEscapeKeyDown}
         >
           <div className={detail ? "sr-only" : "row between"}>
             <Dialog.Title>{title}</Dialog.Title>
@@ -219,6 +222,64 @@ export function Modal({
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
+  );
+}
+export function Lightbox({
+  src,
+  close,
+}: {
+  src: string;
+  close: () => void;
+}) {
+  const start = useRef<{ x: number; y: number; t: number } | null>(null);
+  const pointers = useRef(0);
+  return (
+    <div
+      className="lightbox"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Cover image"
+      onPointerDown={(e) => {
+        pointers.current += 1;
+        if (pointers.current > 1) {
+          start.current = null;
+          return;
+        }
+        start.current = { x: e.clientX, y: e.clientY, t: Date.now() };
+      }}
+      onPointerUp={(e) => {
+        pointers.current = Math.max(0, pointers.current - 1);
+        const from = start.current;
+        start.current = null;
+        if (!from || pointers.current) return;
+        const dx = e.clientX - from.x;
+        const dy = e.clientY - from.y;
+        const dist = Math.hypot(dx, dy);
+        if (dy > 80 && Math.abs(dy) > Math.abs(dx)) {
+          close();
+          return;
+        }
+        if (
+          dist < 10 &&
+          Date.now() - from.t < 400 &&
+          e.target === e.currentTarget
+        )
+          close();
+      }}
+      onPointerCancel={() => {
+        pointers.current = Math.max(0, pointers.current - 1);
+        start.current = null;
+      }}
+    >
+      <button
+        className="circle lightboxClose"
+        aria-label="Close image"
+        onClick={close}
+      >
+        <X />
+      </button>
+      <img src={src} alt="" referrerPolicy="no-referrer" />
+    </div>
   );
 }
 export function errorText(error: unknown) {

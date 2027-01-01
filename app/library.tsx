@@ -35,7 +35,7 @@ import {
   type Tag,
 } from "../lib/model";
 import { useLibrary } from "./storage";
-import { Brand, Cover, Mark, Modal, errorText } from "./ui";
+import { Brand, Cover, Lightbox, Mark, Modal, errorText } from "./ui";
 import { Account, ApiTokens, FilterForm, TagForm, ItemForm } from "./forms";
 
 type Panel = "account" | "login" | "item" | "filter" | "tag";
@@ -56,6 +56,8 @@ export default function Library({ share }: { share?: string }) {
     [error, fail] = useState("");
   const [demo, setDemo] = useState(false);
   const [incoming, setIncoming] = useState("");
+  const [lightbox, setLightbox] = useState(false);
+  const [armed, setArmed] = useState("");
   useEffect(() => {
     if (share || !state) return;
     setDemo(sessionStorage.getItem("demo") === "1");
@@ -77,6 +79,16 @@ export default function Library({ share }: { share?: string }) {
   const input = useRef<HTMLInputElement>(null);
   const hold = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const held = useRef(false);
+  const press = useRef<{
+    id: string;
+    x: number;
+    y: number;
+    t: number;
+    ready: boolean;
+    moved: boolean;
+  } | null>(null);
+  const skipOpen = useRef(false);
+  const heroTap = useRef<{ x: number; y: number; t: number } | null>(null);
   function startHold(name: string) {
     held.current = false;
     clearTimeout(hold.current);
@@ -224,13 +236,66 @@ export default function Library({ share }: { share?: string }) {
     menu(false);
   }
   function open(item: Item) {
+    if (skipOpen.current) {
+      skipOpen.current = false;
+      return;
+    }
     history.pushState({ detail: item.id }, "", location.href);
     transition(item);
   }
   const leave = () => {
+    setLightbox(false);
     if (history.state?.detail) history.back();
     else transition();
   };
+  function cancelPress() {
+    clearTimeout(hold.current);
+    press.current = null;
+    setArmed("");
+  }
+  function startPress(item: Item, e: React.PointerEvent) {
+    if ((e.target as HTMLElement).closest(".chips")) return;
+    cancelPress();
+    skipOpen.current = false;
+    press.current = {
+      id: item.id,
+      x: e.clientX,
+      y: e.clientY,
+      t: Date.now(),
+      ready: false,
+      moved: false,
+    };
+    hold.current = setTimeout(() => {
+      const current = press.current;
+      if (!current || current.moved || current.id !== item.id) return;
+      current.ready = true;
+      setArmed(item.id);
+      navigator.vibrate?.(12);
+    }, 500);
+  }
+  function movePress(e: React.PointerEvent) {
+    const current = press.current;
+    if (!current || current.moved) return;
+    if (Math.hypot(e.clientX - current.x, e.clientY - current.y) > 10) {
+      current.moved = true;
+      current.ready = false;
+      clearTimeout(hold.current);
+      setArmed("");
+    }
+  }
+  function endPress(item: Item, e: React.PointerEvent) {
+    const current = press.current;
+    clearTimeout(hold.current);
+    press.current = null;
+    setArmed("");
+    if (!current || current.id !== item.id || current.moved || !current.ready)
+      return;
+    const url = item.links[0]?.url;
+    if (!url) return;
+    skipOpen.current = true;
+    e.preventDefault();
+    window.open(url, "_blank", "noopener");
+  }
   function chips(item: Item, compact = true) {
     return (
       <div className="chips">
@@ -516,8 +581,13 @@ export default function Library({ share }: { share?: string }) {
                 <motion.article
                   key={item.id}
                   id={"card-" + item.id}
-                  whileTap={{ scale: 0.976 }}
-                  className="tile"
+                  whileTap={armed === item.id ? undefined : { scale: 0.976 }}
+                  className={"tile" + (armed === item.id ? " armed" : "")}
+                  onPointerDown={(e) => startPress(item, e)}
+                  onPointerMove={movePress}
+                  onPointerUp={(e) => endPress(item, e)}
+                  onPointerCancel={cancelPress}
+                  onContextMenu={(e) => e.preventDefault()}
                 >
                   <div className="face">
                     <Cover item={item} tint={tint} />
@@ -537,15 +607,54 @@ export default function Library({ share }: { share?: string }) {
           </div>
         </main>
         {detail && (
-          <Modal title={detail.title} close={leave} detail>
+          <Modal
+            title={detail.title}
+            close={leave}
+            detail
+            onEscapeKeyDown={(e) => {
+              if (!lightbox) return;
+              e.preventDefault();
+              setLightbox(false);
+            }}
+          >
             <motion.div
-              drag="y"
+              drag={lightbox ? false : "y"}
               dragConstraints={{ top: 0, bottom: 0 }}
               dragElastic={{ top: 0, bottom: 0.75 }}
               onDragEnd={(_, info) => {
+                if (lightbox) return;
                 if (info.offset.y > 90 || info.velocity.y > 550) leave();
               }}
               className="hero"
+              onPointerDown={(e) => {
+                if ((e.target as HTMLElement).closest("button")) {
+                  heroTap.current = null;
+                  return;
+                }
+                heroTap.current = {
+                  x: e.clientX,
+                  y: e.clientY,
+                  t: Date.now(),
+                };
+              }}
+              onPointerUp={(e) => {
+                const from = heroTap.current;
+                heroTap.current = null;
+                if (!from || lightbox) return;
+                if ((e.target as HTMLElement).closest("button, .chips")) return;
+                const dist = Math.hypot(
+                  e.clientX - from.x,
+                  e.clientY - from.y,
+                );
+                if (dist >= 10 || Date.now() - from.t > 400) return;
+                const img = (e.currentTarget as HTMLElement).querySelector(
+                  ".cover img",
+                );
+                if (img && detail.image) setLightbox(true);
+              }}
+              onPointerCancel={() => {
+                heroTap.current = null;
+              }}
             >
               <Cover
                 item={detail}
@@ -607,6 +716,9 @@ export default function Library({ share }: { share?: string }) {
                 ))}
               </motion.div>
             </div>
+            {lightbox && detail.image && (
+              <Lightbox src={detail.image} close={() => setLightbox(false)} />
+            )}
           </Modal>
         )}
         {panel && (
