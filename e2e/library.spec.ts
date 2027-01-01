@@ -28,6 +28,13 @@ test("guest library, motion, filtering, custom tags and offline reload", async (
   await page.getByRole("button", { name: "Back to items" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   const input = page.getByPlaceholder("e.g. word or .tag");
+  await input.fill("vinyl");
+  await expect(page.locator("article")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "No matching items" })).toBeVisible();
+  await expect(page.locator(".searchTips")).toContainText(".tv .film");
+  await expect(page.locator(".searchTips")).toContainText("Long-press a tag chip");
+  await input.fill(".vinyl");
+  await expect(page.locator("article")).toHaveCount(1);
   await input.fill("Title");
   await expect(page.locator("article")).toHaveCount(0);
   await expect(
@@ -749,6 +756,11 @@ test("private accounts, edits, conflict handling and revocable public links", as
     .getByPlaceholder("e.g. word or .tag")
     .fill("missing | .film");
   await expect(visitor.locator("article")).toHaveCount(0);
+  await expect(visitor.getByRole("heading", { name: "No matching items" })).toBeVisible();
+  await expect(visitor.locator(".searchTips")).toContainText(".film or .tv");
+  await expect(visitor.locator(".searchTips")).toContainText(
+    "Long-press a tag chip",
+  );
   await expect(visitor.locator(".heading.desktop span")).toHaveText("0/1");
   await visitor.getByRole("button", { name: "Clear filter", exact: true }).click();
   await visitor.getByRole("button", { name: "Album", exact: true }).click();

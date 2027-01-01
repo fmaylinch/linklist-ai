@@ -774,7 +774,10 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
     };
   }
 
-  /** Refresh maintained search blobs (e.g. after searchText changes). */
+  /**
+   * Recompute the maintained search column from current item fields.
+   * Safe to run on every startup: it only updates `search`.
+   */
   async function rebuildSearch() {
     const owners = (
       await db.run("SELECT DISTINCT owner_id FROM linklist_items")

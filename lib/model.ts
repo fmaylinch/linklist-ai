@@ -152,6 +152,7 @@ export function toggleTagText(text: string, name: string) {
 }
 /**
  * Lowercased, accent-stripped blob of searchable item values.
+ * Tag names are excluded: only `.tag` terms match tags.
  * Links (names and URLs) are excluded so path segments like IMDb `/title/`
  * never match ordinary text queries.
  */
@@ -160,7 +161,6 @@ export function searchText(item: Item) {
     item.title,
     item.author,
     item.description,
-    ...item.tags,
     item.date ?? "",
     new Date(item.added).toJSON()?.slice(0, 10) ?? "",
   ]
