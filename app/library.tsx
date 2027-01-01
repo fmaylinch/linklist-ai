@@ -5,7 +5,9 @@ const useClientLayoutEffect =
 import { flushSync } from "react-dom";
 import { motion, MotionConfig } from "motion/react";
 import {
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
   ArrowUpRight,
   Bookmark,
   BookmarkPlus,
@@ -31,12 +33,15 @@ import {
 import { Welcome } from "./welcome";
 import {
   chipRowMode,
+  compareItems,
+  itemSorts,
   match,
   orQueryTag,
   orderByIds,
   parseQuery,
   queryHasTag,
   shuffleItems,
+  sortArrow,
   sortItemTags,
   toggleQueryTag,
   updateTagQuery,
@@ -78,7 +83,8 @@ export default function Library({ share }: { share?: string }) {
   const [panel, show] = useState<Panel>(),
     [drawer, menu] = useState(false),
     [grid, tiles] = useState(true),
-    [sort, order] = useState("Recently added"),
+    [sort, order] = useState<(typeof itemSorts)[number]>("Recently added"),
+    [reversed, setReversed] = useState(false),
     [sortOpen, setSortOpen] = useState(false),
     [shuffleIds, setShuffleIds] = useState<string[]>([]);
   const [theme, paint] = useState("system"),
@@ -213,16 +219,14 @@ export default function Library({ share }: { share?: string }) {
   const results =
     sort === "Shuffle"
       ? orderByIds(matched, shuffleIds)
-      : matched.sort((a, b) =>
-          sort === "Title"
-            ? a.title.localeCompare(b.title)
-            : sort === "Newest date"
-              ? (b.date ?? "").localeCompare(a.date ?? "")
-              : b.added - a.added,
-        );
-  function chooseSort(value: string) {
-    if (value === "Shuffle")
+      : matched.sort((a, b) => compareItems(a, b, sort, reversed));
+  const direction = sortArrow(sort, reversed);
+  function chooseSort(value: (typeof itemSorts)[number]) {
+    if (value === "Shuffle") {
       setShuffleIds(shuffleItems(matched).map((item) => item.id));
+      setReversed(false);
+    } else if (value === sort) setReversed((current) => !current);
+    else setReversed(false);
     order(value);
     setSortOpen(false);
   }
@@ -815,24 +819,44 @@ export default function Library({ share }: { share?: string }) {
                 onClick={() => setSortOpen((open) => !open)}
               >
                 {sort}
+                {direction && (
+                  <span className="sortDir" aria-hidden="true">
+                    {direction === "up" ? (
+                      <ArrowUp size={14} />
+                    ) : (
+                      <ArrowDown size={14} />
+                    )}
+                  </span>
+                )}
                 <ChevronDown size={17} />
               </button>
               {sortOpen && (
                 <ul role="listbox" aria-label="Sort items">
-                  {["Recently added", "Newest date", "Title", "Shuffle"].map(
-                    (value) => (
+                  {itemSorts.map((value) => {
+                    const active = sort === value;
+                    const arrow = active ? sortArrow(value, reversed) : null;
+                    return (
                       <li key={value}>
                         <button
                           type="button"
                           role="option"
-                          aria-selected={sort === value}
+                          aria-selected={active}
                           onClick={() => chooseSort(value)}
                         >
                           {value}
+                          {arrow && (
+                            <span className="sortDir" aria-hidden="true">
+                              {arrow === "up" ? (
+                                <ArrowUp size={14} />
+                              ) : (
+                                <ArrowDown size={14} />
+                              )}
+                            </span>
+                          )}
                         </button>
                       </li>
-                    ),
-                  )}
+                    );
+                  })}
                 </ul>
               )}
             </div>

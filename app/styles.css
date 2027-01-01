@@ -1075,8 +1075,17 @@ input[type="color"] {
 .sortMenu li button {
   width: 100%;
   justify-content: flex-start;
+  gap: 8px;
   padding: 8px 10px;
   border-radius: 8px;
+}
+.sortDir {
+  display: inline-flex;
+  color: var(--muted);
+  opacity: 0.8;
+}
+.sortMenu li .sortDir {
+  margin-left: auto;
 }
 .sortMenu li button[aria-selected="true"] {
   background: var(--soft);
