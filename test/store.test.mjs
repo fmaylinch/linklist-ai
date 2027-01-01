@@ -30,6 +30,37 @@ const item = {
   ],
 };
 
+test("rebuildSearch drops tag names from the search column and keeps item data", async () => {
+  const h = sqliteHarness();
+  try {
+    assert.equal(await h.db.upsertItem("owner", item), true);
+    h.local
+      .prepare("UPDATE linklist_items SET search=? WHERE id=?")
+      .run("album artist studio album music cd 1999-02-18", item.id);
+    await h.db.rebuildSearch();
+    const row = h.local
+      .prepare(
+        "SELECT title,author,description,date,search,tag_ids FROM linklist_items WHERE id=?",
+      )
+      .get(item.id);
+    assert.equal(row.title, item.title);
+    assert.equal(row.author, item.author);
+    assert.equal(row.description, item.description);
+    assert.equal(row.date, item.date);
+    assert.deepEqual(JSON.parse(row.tag_ids).length, 2);
+    assert.equal(row.search, searchText(item));
+    assert.doesNotMatch(row.search, /\bmusic\b|\bcd\b/);
+    await h.db.rebuildSearch();
+    assert.equal(
+      h.local.prepare("SELECT search FROM linklist_items WHERE id=?").get(item.id)
+        .search,
+      row.search,
+    );
+  } finally {
+    await h.close();
+  }
+});
+
 test("item added timestamps use BIGINT so millisecond values fit Postgres INTEGER limits", () => {
   assert.match(postgresSchema, /\badded\s+BIGINT\b/);
   assert.match(sqliteSchema, /\badded\s+BIGINT\b/);
@@ -85,6 +116,7 @@ function sqliteHarness() {
   local.exec(sqliteSchema);
   migrateSqlite(local);
   return {
+    local,
     db: createStore(local, null),
     async tagId(owner, name) {
       return local
@@ -170,7 +202,7 @@ function defineStoreTests(label, createHarness, options = {}) {
       assert.equal(library.items[0].added, item.added);
       assert.equal(typeof library.items[0].added, "number");
       assert.match(searchText(item), /album/);
-      assert.doesNotMatch(searchText(item), /spotify|example\.com/);
+      assert.doesNotMatch(searchText(item), /spotify|example\.com|\bmusic\b|\bcd\b/);
     } finally {
       await h.close();
     }

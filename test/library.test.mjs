@@ -86,8 +86,9 @@ test("AND across ordinary fields, exact tag intersection, independent of case an
   assert.deepEqual(find(".music .cd rainbows"), []);
   assert.deepEqual(find("soft .mus"), []);
   assert.deepEqual(find("shoegaze"), []);
-  assert.deepEqual(find("vinyl"), ["Radiohead"]);
+  assert.deepEqual(find("vinyl"), []);
   assert.deepEqual(find(".vinyl"), ["Radiohead"]);
+  assert.doesNotMatch(searchText(lib.items[3]), /\bvinyl\b/);
   assert.deepEqual(find("radio piano"), ["Radiohead"]);
   assert.deepEqual(find("spotify"), []);
   assert.deepEqual(find("2025-10-20"), ["Softcult"]);
@@ -340,7 +341,7 @@ test("OR groups match any alternative; public shares reject words and empty quer
   lib.filters[0].query = "|";
   assert.equal(shared(lib, key).library.items.length, 0);
 });
-test("search covers title/author/description/tags only, not link URLs or labels", () => {
+test("search covers title, author, description and dates, not tags, link URLs or labels", () => {
   const lib = sample();
   const dune = lib.items.find((i) => i.title.startsWith("Dune"));
   assert.ok(dune);
@@ -351,9 +352,11 @@ test("search covers title/author/description/tags only, not link URLs or labels"
   assert.equal(match(dune, "tt15239678"), false);
   assert.ok(match(dune, "dune"));
   assert.ok(match(dune, "villeneuve"));
-  assert.ok(match(dune, "sci-fi"));
+  assert.equal(match(dune, "sci-fi"), false);
+  assert.ok(match(dune, ".sci-fi"));
+  assert.ok(match(dune, "2024-03"));
   assert.equal(lib.items.filter((i) => match(i, "title")).length, 0);
-  assert.doesNotMatch(searchText(dune), /\btitle\b|imdb|tt15239678/);
+  assert.doesNotMatch(searchText(dune), /\btitle\b|imdb|tt15239678|sci-fi/);
   const rainbows = lib.items.find((i) => i.title === "In Rainbows");
   assert.ok(rainbows);
   assert.equal(match(rainbows, "spotify"), false);

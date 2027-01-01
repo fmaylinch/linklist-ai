@@ -882,9 +882,29 @@ export default function Library({ share }: { share?: string }) {
               <Link2 size={40} />
               <h2>{filtered ? "No matching items" : "Your library is empty"}</h2>
               {filtered ? (
-                <button className="soft" onClick={() => apply()}>
-                  Clear filters
-                </button>
+                <>
+                  <button className="soft" onClick={() => apply()}>
+                    Clear filters
+                  </button>
+                  <ul className="searchTips">
+                    <li>
+                      Spaces combine terms: <code>.tv .film</code> needs both
+                      tags.
+                    </li>
+                    <li>
+                      Use <code>or</code> or <code>|</code> for alternatives:{" "}
+                      <code>.film or .tv</code>.
+                    </li>
+                    {lib.tags.length > 0 && (
+                      <li>Long-press a tag chip to add it as an OR option.</li>
+                    )}
+                    <li>
+                      <code>.tag</code> matches a tag. Plain words search title,
+                      author, description and dates, such as <code>2026</code> or{" "}
+                      <code>2026-10</code>.
+                    </li>
+                  </ul>
+                </>
               ) : (
                 !share && (
                   <button className="primary" onClick={() => editItem()}>
