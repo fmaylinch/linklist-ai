@@ -98,6 +98,10 @@ test("single-column list cards are landscape heroes and open without a date line
       "view-transition-name",
       "item-cover",
     );
+    await expect(page.locator(".hero .cover img")).toHaveCSS(
+      "object-position",
+      "50% 8%",
+    );
     await expect(page.locator(".hero time")).toHaveCount(0);
     await expect(page.getByRole("dialog")).toContainText("Softcult");
     await expect(page.locator("[data-moving]")).toHaveCount(0);
@@ -115,6 +119,84 @@ test("single-column list cards are landscape heroes and open without a date line
   await back.click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(groups).toEqual([]);
+});
+
+test("long-press opens the first link and hero tap opens a lightbox", async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByText("Explore demo").click();
+  const card = page.locator("article").first();
+  await expect(card).toHaveCSS("user-select", "none");
+  const box = await card.boundingBox();
+  const popupPromise = context.waitForEvent("page");
+  await page.mouse.move(box!.x + 40, box!.y + 40);
+  await page.mouse.down();
+  await page.waitForTimeout(560);
+  await expect(card).toHaveClass(/armed/);
+  await page.mouse.up();
+  const popup = await popupPromise;
+  await expect(popup).toHaveURL(/softcult\.bandcamp\.com/);
+  await popup.close();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  let stray = 0;
+  const countPopup = () => {
+    stray += 1;
+  };
+  context.on("page", countPopup);
+  await page.mouse.move(box!.x + 40, box!.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(box!.x + 40, box!.y + 70);
+  await page.waitForTimeout(560);
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  context.off("page", countPopup);
+  expect(stray).toBe(0);
+  if (await page.getByRole("dialog").count())
+    await page.getByRole("button", { name: "Back to items" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await card.locator(".hit").click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  const hero = page.locator(".hero");
+  const art = await hero.boundingBox();
+  await expect(hero.locator(".cover img")).toHaveCSS(
+    "object-position",
+    "50% 8%",
+  );
+  await page.mouse.move(art!.x + art!.width / 2, art!.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(art!.x + art!.width / 2, art!.y + 160);
+  await page.mouse.up();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await card.locator(".hit").click();
+  await page.locator(".hero .cover").click();
+  const lightbox = page.locator(".lightbox");
+  await expect(lightbox).toBeVisible();
+  await expect(lightbox.locator("img")).toHaveCSS("object-fit", "contain");
+  await page.screenshot({ path: "test-results/lightbox.png" });
+  await page.getByRole("button", { name: "Close image" }).click();
+  await expect(lightbox).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toBeVisible();
+
+  await page.locator(".hero .cover").click();
+  await expect(page.locator(".lightbox")).toBeVisible();
+  await page.locator(".lightbox").click({ position: { x: 8, y: 8 } });
+  await expect(page.locator(".lightbox")).toHaveCount(0);
+
+  await page.locator(".hero .cover").click();
+  const view = page.locator(".lightbox");
+  const shot = await view.boundingBox();
+  await page.mouse.move(shot!.x + shot!.width / 2, shot!.y + 80);
+  await page.mouse.down();
+  await page.mouse.move(shot!.x + shot!.width / 2, shot!.y + 200);
+  await page.mouse.up();
+  await expect(page.locator(".lightbox")).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toBeVisible();
 });
 
 test("cancel and confirm tag deletion on mobile, keeping items and cleaning up filters", async ({
