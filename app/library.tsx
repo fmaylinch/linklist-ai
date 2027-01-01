@@ -29,6 +29,9 @@ import {
 import { Welcome } from "./welcome";
 import {
   match,
+  parseQuery,
+  queryHasTag,
+  toggleQueryTag,
   updateTagQuery,
   type Item,
   type Saved,
@@ -184,9 +187,12 @@ export default function Library({ share }: { share?: string }) {
         ? (b.date ?? "").localeCompare(a.date ?? "")
         : b.added - a.added,
   );
-  const filtered = Boolean(query.trim());
-  const heading =
-    state.sharedName || active?.name || (filtered ? "Items" : "All items");
+  const filtered = parseQuery(query).length > 0;
+  const heading = share
+    ? filtered
+      ? "Items"
+      : state.sharedName || "Shared items"
+    : active?.name || (filtered ? "Items" : "All items");
   const countLabel = filtered
     ? results.length + "/" + lib.items.length
     : String(results.length);
@@ -203,14 +209,7 @@ export default function Library({ share }: { share?: string }) {
   }
   function toggle(name: string) {
     menu(false);
-    const term = "." + name;
-    const words = query.split(/\s+/).filter(Boolean);
-    changeQuery(
-      (words.some((w) => w.toLowerCase() === term)
-        ? words.filter((w) => w.toLowerCase() !== term)
-        : [...words, term]
-      ).join(" "),
-    );
+    changeQuery(toggleQueryTag(query, name));
   }
   function close() {
     setIncoming("");
@@ -411,12 +410,7 @@ export default function Library({ share }: { share?: string }) {
                 key={t.name}
                 className={
                   "navrow tagrow " +
-                  (query
-                    .toLowerCase()
-                    .split(/\s+/)
-                    .includes("." + t.name)
-                    ? "active"
-                    : "")
+                  (queryHasTag(query, t.name) ? "active" : "")
                 }
               >
                 <button onClick={() => toggle(t.name)}>
@@ -499,7 +493,7 @@ export default function Library({ share }: { share?: string }) {
                 value={query}
                 aria-label="Filter by keyword or tag"
                 onChange={(e) => changeQuery(e.target.value)}
-                placeholder="Filter by keyword or .tag"
+                placeholder="Filter by keyword, .tag or |"
                 maxLength={512}
               />
               {query ? (
@@ -558,8 +552,8 @@ export default function Library({ share }: { share?: string }) {
           {!results.length && (
             <div className="empty">
               <Link2 size={40} />
-              <h2>{query ? "No matching items" : "Your library is empty"}</h2>
-              {query ? (
+              <h2>{filtered ? "No matching items" : "Your library is empty"}</h2>
+              {filtered ? (
                 <button className="soft" onClick={() => apply()}>
                   Clear filters
                 </button>

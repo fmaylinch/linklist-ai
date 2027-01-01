@@ -157,25 +157,72 @@ export function searchText(item: Item) {
     .replace(/\p{M}/gu, "")
     .toLowerCase();
 }
+export function foldQuery(value: string) {
+  return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
+export type QueryGroup = { tags: string[]; words: string[] };
+/** Split on `|` into OR groups. Empty groups are dropped. AND is implicit in a group. */
+export function parseQuery(query: string): QueryGroup[] {
+  return foldQuery(query)
+    .split("|")
+    .map((part) => {
+      const tags: string[] = [];
+      const words: string[] = [];
+      for (const term of part.trim().split(/\s+/).filter(Boolean)) {
+        if (term.startsWith(".")) {
+          const name = term.slice(1);
+          if (name) tags.push(name);
+        } else words.push(term);
+      }
+      return { tags, words };
+    })
+    .filter((group) => group.tags.length || group.words.length);
+}
+function matchGroup(item: Item, group: QueryGroup, haystack: string) {
+  return (
+    group.tags.every((tag) => item.tags.includes(tag)) &&
+    group.words.every((word) => haystack.includes(word))
+  );
+}
 export function match(item: Item, query: string) {
+  const groups = parseQuery(query);
+  if (!groups.length) return true;
   const haystack = searchText(item);
-  return query
-    .trim()
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .split(/\s+/)
-    .filter(Boolean)
-    .every((term) =>
-      term.startsWith(".")
-        ? item.tags.includes(term.slice(1))
-        : haystack.includes(term),
-    );
+  return groups.some((group) => matchGroup(item, group, haystack));
+}
+export function queryHasTag(query: string, name: string) {
+  const tag = foldQuery(name);
+  return parseQuery(query).some((group) => group.tags.includes(tag));
+}
+/** Saved filters accept only `.tag` terms and `|`. */
+export function isTagQuery(query: string) {
+  const groups = parseQuery(query);
+  return (
+    groups.length > 0 &&
+    groups.every((group) => group.tags.length > 0 && group.words.length === 0)
+  );
+}
+/** Toggle `.tag` in the last OR group so chips stay simple with `|`. */
+export function toggleQueryTag(query: string, name: string) {
+  const term = "." + foldQuery(name);
+  const parts = query.split("|");
+  const last = (parts.pop() ?? "").trim();
+  const words = last.split(/\s+/).filter(Boolean);
+  const next = words.some((word) => foldQuery(word) === term)
+    ? words.filter((word) => foldQuery(word) !== term)
+    : [...words, term];
+  const head = parts.map((part) => part.trim()).filter(Boolean);
+  const tail = next.join(" ");
+  if (!head.length) return tail;
+  if (!tail) return head.join(" | ");
+  return [...head, tail].join(" | ");
 }
 export function shared(lib: Library, token: string) {
   const filter = lib.filters.find((f) => f.token === token);
   if (!filter) return null;
-  const items = lib.items.filter((i) => match(i, filter.query));
+  const items = isTagQuery(filter.query)
+    ? lib.items.filter((i) => match(i, filter.query))
+    : [];
   const names = new Set(items.flatMap((i) => i.tags));
   return {
     name: filter.name,
@@ -187,13 +234,18 @@ export function shared(lib: Library, token: string) {
   };
 }
 export function updateTagQuery(query: string, old: string, name?: string) {
-  const term = "." + old;
-  const parts = query.split(/(\s+)/);
-  if (!parts.some((w) => w.toLowerCase() === term)) return query;
+  const term = "." + foldQuery(old);
+  const parts = query.split(/(\s+|\|)/);
+  if (!parts.some((w) => foldQuery(w) === term)) return query;
   const updated = parts
-    .map((w) => (w.toLowerCase() === term ? (name ? "." + name : "") : w))
+    .map((w) => (foldQuery(w) === term ? (name ? "." + name : "") : w))
     .join("");
-  return name ? updated : updated.trim().replace(/\s+/g, " ");
+  if (name) return updated.replace(/[^\S|]+/g, " ").trim();
+  return updated
+    .split("|")
+    .map((group) => group.trim().replace(/\s+/g, " "))
+    .filter(Boolean)
+    .join(" | ");
 }
 export function deleteTag(lib: Library, name: string) {
   let items = 0,

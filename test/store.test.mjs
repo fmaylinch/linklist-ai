@@ -263,6 +263,55 @@ function defineStoreTests(label, createHarness, options = {}) {
     },
   );
 
+  test(`store (${label}): public OR shares return exact tag matches only`, options, async () => {
+    const h = await createHarness();
+    try {
+      const demo = sample();
+      for (const entry of demo.items) await h.db.upsertItem("owner", entry);
+      for (const tag of demo.tags) await h.db.upsertTag("owner", tag, tag.name);
+      const token = crypto.randomUUID();
+      const id = crypto.randomUUID();
+      await h.db.upsertFilter("owner", {
+        id,
+        name: "Screens",
+        query: ".film | .tv",
+        token,
+      });
+      let shared = await h.db.findPublic(token);
+      assert.deepEqual(
+        shared.library.items.map((item) => item.title).sort(),
+        ["Dune: Part Two", "Perfect Days"],
+      );
+      assert.doesNotMatch(JSON.stringify(shared.library), /Radiohead|Softcult/);
+      await h.db.upsertFilter("owner", {
+        id,
+        name: "Words",
+        query: "dune | .tv",
+        token,
+      });
+      shared = await h.db.findPublic(token);
+      assert.equal(shared.library.items.length, 0);
+      await h.db.upsertFilter("owner", {
+        id,
+        name: "Pipes",
+        query: "|",
+        token,
+      });
+      shared = await h.db.findPublic(token);
+      assert.equal(shared.library.items.length, 0);
+      await h.db.upsertFilter("owner", {
+        id,
+        name: "Empty",
+        query: "   ",
+        token,
+      });
+      shared = await h.db.findPublic(token);
+      assert.equal(shared.library.items.length, 0);
+    } finally {
+      await h.close();
+    }
+  });
+
   test(`store (${label}): sample public projection`, options, async () => {
     const h = await createHarness();
     try {
@@ -378,7 +427,7 @@ test(
         await h.db.upsertFilter("owner", {
           id: crypto.randomUUID(),
           name: "Movies",
-          query: ".film wildwood",
+          query: ".film",
           token,
         }),
         true,

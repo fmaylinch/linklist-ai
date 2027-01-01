@@ -2,10 +2,11 @@ import { randomUUID } from "node:crypto";
 import { type DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { types, type Pool, type PoolClient } from "pg";
 import {
+  isTagQuery,
   itemSchema,
   librarySchema,
+  parseQuery,
   searchText,
-  shared,
   updateTagQuery,
   type Item,
   type Library,
@@ -521,21 +522,74 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
       )
     ).rows[0];
     if (!filter) return null;
-    const library = await read(String(filter.owner_id));
-    return shared(
-      {
-        ...library,
-        filters: [
-          {
-            id: "share",
-            name: String(filter.name),
-            query: String(filter.query),
-            token,
-          },
-        ],
-      },
-      token,
+    const owner = String(filter.owner_id);
+    const name = String(filter.name);
+    const query = String(filter.query);
+    const empty = {
+      name,
+      library: { items: [] as Item[], tags: [] as Tag[], filters: [] },
+    };
+    if (!isTagQuery(query)) return empty;
+    const groups = parseQuery(query);
+    const tagRows = (
+      await db.run(
+        "SELECT id,name,color,icon FROM linklist_tags WHERE owner_id=$1",
+        [owner],
+      )
+    ).rows;
+    const idByName = new Map(
+      tagRows.map((row) => [String(row.name), String(row.id)]),
     );
+    const params: unknown[] = [owner];
+    const orSql: string[] = [];
+    const pg = !local;
+    for (const group of groups) {
+      const ids = group.tags.map((tag) => idByName.get(tag));
+      if (ids.some((id) => !id)) {
+        orSql.push(pg ? "FALSE" : "0");
+        continue;
+      }
+      if (pg) {
+        params.push(ids);
+        orSql.push(`tag_ids @> $${params.length}::text[]`);
+      } else {
+        const placeholders = ids.map((id) => {
+          params.push(id);
+          return `$${params.length}`;
+        });
+        params.push(ids.length);
+        orSql.push(
+          `(SELECT COUNT(DISTINCT value) FROM json_each(tag_ids) WHERE value IN (${placeholders.join(",")})) = $${params.length}`,
+        );
+      }
+    }
+    const rows = (
+      await db.run(
+        `SELECT id,title,author,description,image,date,added,links,tag_ids
+         FROM linklist_items
+         WHERE owner_id=$1 AND (${orSql.join(" OR ")})
+         ORDER BY added DESC`,
+        params,
+      )
+    ).rows;
+    const nameById = new Map(
+      tagRows.map((row) => [String(row.id), String(row.name)]),
+    );
+    const items = rows.map((row) => {
+      const names = parseTagIds(row.tag_ids)
+        .map((id) => nameById.get(id))
+        .filter((tag): tag is string => Boolean(tag));
+      return itemRow(row, names);
+    });
+    const used = new Set(items.flatMap((item) => item.tags));
+    return {
+      name,
+      library: {
+        items,
+        tags: tagRows.map(tagRow).filter((tag) => used.has(tag.name)),
+        filters: [],
+      },
+    };
   }
 
   async function createApiToken(owner: string, name: string) {

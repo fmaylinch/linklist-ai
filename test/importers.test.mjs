@@ -200,10 +200,11 @@ test("dates retain source precision, validate the calendar, and filter public an
   const lib = sample();
   const key = crypto.randomUUID();
   lib.filters[0].token = key;
-  lib.filters[0].query = "1999-02 .cd";
+  lib.filters[0].query = ".cd";
   assert.ok(librarySchema.safeParse(lib).success);
-  assert.equal(match(lib.items[0], lib.filters[0].query), false);
+  assert.equal(match(lib.items[0], "1999-02 .cd"), false);
   lib.items[0].date = "1999-02-18";
+  assert.equal(match(lib.items[0], "1999-02 .cd"), true);
   assert.equal(
     shared(librarySchema.parse(lib), key).library.items[0].date,
     "1999-02-18",

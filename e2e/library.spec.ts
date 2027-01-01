@@ -27,7 +27,7 @@ test("guest library, motion, filtering, custom tags and offline reload", async (
   await page.screenshot({ path: "test-results/detail.png" });
   await page.getByRole("button", { name: "Back to items" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  const input = page.getByPlaceholder("Filter by keyword or .tag");
+  const input = page.getByPlaceholder("Filter by keyword, .tag or |");
   await input.fill("Title");
   await expect(page.locator("article")).toHaveCount(0);
   await expect(
@@ -42,6 +42,21 @@ test("guest library, motion, filtering, custom tags and offline reload", async (
   await page.getByRole("button", { name: "Star", exact: true }).click();
   await page.getByRole("button", { name: "Save tag" }).click();
   await expect(input).toHaveValue("soft cult .music .disc");
+  await page.getByRole("button", { name: "Clear filter" }).click();
+  await input.fill("soft cult .music .disc");
+  await page.getByRole("button", { name: "Save filter" }).click();
+  const save = page.getByRole("dialog");
+  await expect(save.getByText("Saved filters support tags only")).toBeVisible();
+  await expect(
+    save.getByRole("button", { name: "Save filter", exact: true }),
+  ).toBeDisabled();
+  await save.getByLabel("Filter").fill(".music .disc");
+  await save.getByLabel("Name", { exact: true }).fill("Discs");
+  await save.getByRole("button", { name: "Save filter", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Discs", exact: true }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Clear filter" }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: "dark" });
@@ -206,7 +221,7 @@ test("cancel and confirm tag deletion on mobile, keeping items and cleaning up f
   await page.goto("/");
   await page.getByText("Explore demo").click();
   const menu = page.getByRole("button", { name: "Open menu" });
-  const input = page.getByPlaceholder("Filter by keyword or .tag");
+  const input = page.getByPlaceholder("Filter by keyword, .tag or |");
   await menu.click();
   await page.getByText("Movie night", { exact: true }).click();
   await expect(input).toHaveValue(".film");
@@ -292,9 +307,8 @@ test("private accounts, edits, conflict handling and revocable public links", as
   await page.getByRole("button", { name: "List view" }).click();
   await expect(page.locator("article")).not.toContainText("1999");
   await page.getByRole("button", { name: "Album", exact: true }).click();
-  await expect(page.getByRole("dialog").locator("time")).toHaveText(
-    "1999-02-18",
-  );
+  await expect(page.getByRole("dialog")).toContainText("Album");
+  await expect(page.getByRole("dialog").locator("time")).toHaveCount(0);
   await page.getByRole("button", { name: "Edit item" }).click();
   await page.route("**/api/import", (route) =>
     route.fulfill({
@@ -329,21 +343,50 @@ test("private accounts, edits, conflict handling and revocable public links", as
   });
   expect(rewrite.ok()).toBe(true);
   await page
-    .getByPlaceholder("Filter by keyword or .tag")
+    .getByPlaceholder("Filter by keyword, .tag or |")
     .fill("1999-02 .music");
+  await expect(page.locator("article")).toHaveCount(1);
+  await page.getByPlaceholder("Filter by keyword, .tag or |").fill(".music");
   await page.getByRole("button", { name: "Save filter" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Name", { exact: true }).fill("Albums");
+  await dialog.getByLabel("Filter").fill("1999-02 .music");
+  await expect(dialog.getByText("Saved filters support tags only")).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Save filter", exact: true }),
+  ).toBeDisabled();
+  await dialog.getByLabel("Filter").fill(".music");
   await dialog.getByText("Public link").click();
   await dialog.getByText("Save and share").click();
+  expect(
+    (
+      await page.request.put("/api/filters", {
+        data: {
+          id: randomUUID(),
+          name: "Words",
+          query: "album .music",
+          token: null,
+        },
+      })
+    ).status(),
+  ).toBe(400);
   const url = await dialog.getByLabel("Public URL").inputValue();
   const visitor = await browser.newPage();
   await visitor.goto(url);
   await expect(visitor.locator("article")).toHaveCount(1);
+  await visitor
+    .getByPlaceholder("Filter by keyword, .tag or |")
+    .fill("album | missing");
+  await expect(visitor.locator("article")).toHaveCount(1);
+  await expect(visitor.locator(".heading.desktop span")).toHaveText("1/1");
+  await visitor
+    .getByPlaceholder("Filter by keyword, .tag or |")
+    .fill("missing | .film");
+  await expect(visitor.locator("article")).toHaveCount(0);
+  await expect(visitor.locator(".heading.desktop span")).toHaveText("0/1");
+  await visitor.getByRole("button", { name: "Clear filter", exact: true }).click();
   await visitor.getByRole("button", { name: "Album", exact: true }).click();
-  await expect(visitor.getByRole("dialog").locator("time")).toHaveText(
-    "1999-02-18",
-  );
+  await expect(visitor.getByRole("dialog")).toContainText("Album");
   await expect(visitor.getByText("Add link")).toHaveCount(0);
   expect(
     (
@@ -391,8 +434,8 @@ test("private accounts, edits, conflict handling and revocable public links", as
   await expect(dialog).toContainText("1 public link will stop working");
   await remove.click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByPlaceholder("Filter by keyword or .tag")).toHaveValue(
-    "1999-02",
+  await expect(page.getByPlaceholder("Filter by keyword, .tag or |")).toHaveValue(
+    "",
   );
   await visitor.goto(newURL);
   await expect(visitor.getByText(/no longer available/)).toBeVisible();
@@ -401,7 +444,7 @@ test("private accounts, edits, conflict handling and revocable public links", as
   await page.reload();
   await expect(page.getByText("Album", { exact: true })).toBeVisible();
   await page
-    .getByPlaceholder("Filter by keyword or .tag")
+    .getByPlaceholder("Filter by keyword, .tag or |")
     .fill("1999-02-18 .rock");
   await expect(page.locator("article")).toHaveCount(1);
   await page.context().setOffline(false);
