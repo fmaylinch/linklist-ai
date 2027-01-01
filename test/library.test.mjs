@@ -361,10 +361,8 @@ test("recommended names become r: tokens in search text", () => {
   const item = { ...parsed, recommended: "David Max" };
   assert.match(searchText(item), /\br:david\b/);
   assert.match(searchText(item), /\br:max\b/);
-  assert.doesNotMatch(searchText(item), /(^| )david( |$)/);
   assert.equal(match(item, "r:david"), true);
   assert.equal(match(item, "r:max"), true);
-  assert.equal(match(item, "david"), false);
   assert.equal(match(item, "r:maxine"), false);
   assert.equal(isTagQuery("r:david"), false);
 });

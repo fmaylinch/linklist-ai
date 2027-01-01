@@ -168,7 +168,12 @@ export function migrateSqlite(local: DatabaseSync) {
     add(table, "position", "integer");
   add("linklist_filters", "icon", "text");
   add("linklist_filters", "color", "text");
-  add("linklist_items", "recommended", "TEXT NOT NULL DEFAULT ''");
+  const items = local
+    .prepare(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name='linklist_items'",
+    )
+    .get();
+  if (items) add("linklist_items", "recommended", "TEXT NOT NULL DEFAULT ''");
   local.exec(`
     UPDATE linklist_tags
     SET position = (

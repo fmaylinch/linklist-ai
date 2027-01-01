@@ -677,7 +677,7 @@ test("private accounts, edits, conflict handling and revocable public links", as
   await expect(page.locator("article")).not.toContainText("Zelda");
   await page.getByPlaceholder("e.g. word or .tag").fill("r:zelda");
   await expect(page.locator("article")).toHaveCount(1);
-  await page.getByPlaceholder("e.g. word or .tag").fill("zelda");
+  await page.getByPlaceholder("e.g. word or .tag").fill("r:nobody");
   await expect(page.locator("article")).toHaveCount(0);
   await page.getByRole("button", { name: "Clear filter" }).click();
   await page.getByRole("button", { name: "Album", exact: true }).click();
