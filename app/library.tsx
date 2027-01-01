@@ -29,14 +29,27 @@ import {
 import { Welcome } from "./welcome";
 import {
   match,
+  orQueryTag,
   parseQuery,
   queryHasTag,
+  queryTagTone,
   toggleQueryTag,
   updateTagQuery,
   type Item,
   type Saved,
   type Tag,
 } from "../lib/model";
+import {
+  PRESS_MS,
+  armHold,
+  beginHold,
+  cancelHold,
+  fireHold,
+  moveHold,
+  releaseChipHold,
+  releaseHold,
+  type Hold,
+} from "../lib/press";
 import { useLibrary } from "./storage";
 import { Brand, Cover, Lightbox, Mark, Modal, errorText } from "./ui";
 import { Account, ApiTokens, FilterForm, TagForm, ItemForm } from "./forms";
@@ -81,29 +94,13 @@ export default function Library({ share }: { share?: string }) {
   }, [share, state?.user?.id, !!state]);
   const input = useRef<HTMLInputElement>(null);
   const hold = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const held = useRef(false);
-  const press = useRef<{
-    id: string;
-    x: number;
-    y: number;
-    t: number;
-    ready: boolean;
-    moved: boolean;
-  } | null>(null);
+  const chipHold = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const chipHeld = useRef(false);
+  const press = useRef<(Hold & { id: string }) | null>(null);
+  const chipPress = useRef<(Hold & { name: string }) | null>(null);
   const skipOpen = useRef(false);
   const heroTap = useRef<{ x: number; y: number; t: number } | null>(null);
-  function startHold(name: string) {
-    held.current = false;
-    clearTimeout(hold.current);
-    hold.current = setTimeout(() => {
-      held.current = true;
-      fail("." + name);
-    }, 500);
-  }
-  function endHold() {
-    clearTimeout(hold.current);
-    if (held.current) setTimeout(() => fail(""), 1200);
-  }
+  const [chipArmed, setChipArmed] = useState("");
   const chooseTheme = (t: string) => {
     paint(t);
     document.documentElement.dataset.theme = t;
@@ -211,6 +208,66 @@ export default function Library({ share }: { share?: string }) {
     menu(false);
     changeQuery(toggleQueryTag(query, name));
   }
+  function orTag(name: string) {
+    menu(false);
+    changeQuery(orQueryTag(query, name));
+  }
+  function cancelChipPress() {
+    clearTimeout(chipHold.current);
+    if (!chipPress.current || chipPress.current.fired) return;
+    chipPress.current = {
+      ...cancelHold(chipPress.current),
+      name: chipPress.current.name,
+    };
+    chipHeld.current = true;
+    setChipArmed("");
+  }
+  function startChipPress(
+    name: string,
+    e: React.PointerEvent,
+    onFire?: () => void,
+  ) {
+    clearTimeout(chipHold.current);
+    chipHeld.current = false;
+    chipPress.current = { ...beginHold(e.clientX, e.clientY), name };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    chipHold.current = setTimeout(() => {
+      const current = chipPress.current;
+      if (!current || current.name !== name) return;
+      chipPress.current = { ...fireHold(current), name };
+      if (!chipPress.current.fired) return;
+      chipHeld.current = true;
+      setChipArmed(name);
+      navigator.vibrate?.(12);
+      orTag(name);
+      onFire?.();
+    }, PRESS_MS);
+  }
+  function moveChipPress(e: React.PointerEvent) {
+    const current = chipPress.current;
+    if (!current || current.fired) return;
+    chipPress.current = {
+      ...moveHold(current, e.clientX, e.clientY),
+      name: current.name,
+    };
+    if (!chipPress.current.moved) return;
+    chipHeld.current = true;
+    clearTimeout(chipHold.current);
+    setChipArmed("");
+  }
+  function endChipPress() {
+    const result = releaseChipHold(chipPress.current);
+    clearTimeout(chipHold.current);
+    chipPress.current = null;
+    setChipArmed("");
+    if (result.suppressClick) chipHeld.current = true;
+  }
+  function chipClass(name: string, extra = "") {
+    const tone = queryTagTone(query, name);
+    return [extra, tone === "last" ? "on" : "", tone === "other" ? "alt" : "", chipArmed === name ? "armed" : ""]
+      .filter(Boolean)
+      .join(" ");
+  }
   function close() {
     setIncoming("");
     show(undefined);
@@ -249,49 +306,48 @@ export default function Library({ share }: { share?: string }) {
   };
   function cancelPress() {
     clearTimeout(hold.current);
-    press.current = null;
+    if (press.current)
+      press.current = { ...cancelHold(press.current), id: press.current.id };
+    skipOpen.current = true;
     setArmed("");
+    cancelChipPress();
   }
   function startPress(item: Item, e: React.PointerEvent) {
     if ((e.target as HTMLElement).closest(".chips")) return;
-    cancelPress();
+    clearTimeout(hold.current);
     skipOpen.current = false;
-    press.current = {
-      id: item.id,
-      x: e.clientX,
-      y: e.clientY,
-      t: Date.now(),
-      ready: false,
-      moved: false,
-    };
+    press.current = { ...beginHold(e.clientX, e.clientY), id: item.id };
     hold.current = setTimeout(() => {
       const current = press.current;
-      if (!current || current.moved || current.id !== item.id) return;
-      current.ready = true;
+      if (!current || current.id !== item.id) return;
+      press.current = { ...armHold(current), id: item.id };
+      if (!press.current.ready) return;
       setArmed(item.id);
       navigator.vibrate?.(12);
-    }, 500);
+    }, PRESS_MS);
   }
   function movePress(e: React.PointerEvent) {
     const current = press.current;
-    if (!current || current.moved) return;
-    if (Math.hypot(e.clientX - current.x, e.clientY - current.y) > 10) {
-      current.moved = true;
-      current.ready = false;
-      clearTimeout(hold.current);
-      setArmed("");
-    }
+    if (!current) return;
+    press.current = {
+      ...moveHold(current, e.clientX, e.clientY),
+      id: current.id,
+    };
+    if (!press.current.moved) return;
+    skipOpen.current = true;
+    clearTimeout(hold.current);
+    setArmed("");
   }
   function endPress(item: Item, e: React.PointerEvent) {
     const current = press.current;
+    const result = releaseHold(current);
     clearTimeout(hold.current);
     press.current = null;
     setArmed("");
-    if (!current || current.id !== item.id || current.moved || !current.ready)
-      return;
+    if (result.suppressClick) skipOpen.current = true;
+    if (!current || current.id !== item.id || !result.fire) return;
     const url = item.links[0]?.url;
     if (!url) return;
-    skipOpen.current = true;
     e.preventDefault();
     window.open(url, "_blank", "noopener");
   }
@@ -301,18 +357,21 @@ export default function Library({ share }: { share?: string }) {
         {item.tags.map((n) => (
           <button
             type="button"
-            className={compact ? "pill" : "soft"}
+            className={chipClass(n, compact ? "pill" : "soft")}
             aria-label={"Filter by " + n}
+            aria-pressed={queryHasTag(query, n)}
             key={n}
             title={n}
-            onPointerDown={() => startHold(n)}
-            onPointerUp={endHold}
-            onPointerCancel={endHold}
-            onPointerLeave={endHold}
+            onPointerDown={(e) =>
+              startChipPress(n, e, compact ? undefined : leave)
+            }
+            onPointerMove={moveChipPress}
+            onPointerUp={() => endChipPress()}
+            onPointerCancel={cancelChipPress}
             onContextMenu={(e) => e.preventDefault()}
             onClick={() => {
-              if (held.current) {
-                held.current = false;
+              if (chipHeld.current) {
+                chipHeld.current = false;
                 return;
               }
               if (!compact) leave();
@@ -413,7 +472,22 @@ export default function Library({ share }: { share?: string }) {
                   (queryHasTag(query, t.name) ? "active" : "")
                 }
               >
-                <button onClick={() => toggle(t.name)}>
+                <button
+                  className={chipClass(t.name)}
+                  aria-pressed={queryHasTag(query, t.name)}
+                  onPointerDown={(e) => startChipPress(t.name, e)}
+                  onPointerMove={moveChipPress}
+                  onPointerUp={() => endChipPress()}
+                  onPointerCancel={cancelChipPress}
+                  onContextMenu={(e) => e.preventDefault()}
+                  onClick={() => {
+                    if (chipHeld.current) {
+                      chipHeld.current = false;
+                      return;
+                    }
+                    toggle(t.name);
+                  }}
+                >
                   <Mark tag={t} />
                   <small>{counts.get(t.name) ?? 0}</small>
                 </button>
@@ -493,7 +567,7 @@ export default function Library({ share }: { share?: string }) {
                 value={query}
                 aria-label="Filter by keyword or tag"
                 onChange={(e) => changeQuery(e.target.value)}
-                placeholder="Filter by keyword, .tag or |"
+                placeholder="Filter by keyword, .tag, | or or"
                 maxLength={512}
               />
               {query ? (
@@ -518,6 +592,49 @@ export default function Library({ share }: { share?: string }) {
               </button>
             )}
           </div>
+          {lib.tags.length > 0 && (
+            <div className="tagbarWrap">
+              <div
+                className="tagbar"
+                role="toolbar"
+                aria-label="Tag filters"
+                onScroll={cancelChipPress}
+              >
+                {lib.tags.map((t) => {
+                  const hits = results.filter((item) =>
+                    item.tags.includes(t.name),
+                  ).length;
+                  return (
+                    <button
+                      type="button"
+                      key={t.name}
+                      className={chipClass(
+                        t.name,
+                        "tagChip" + (hits ? "" : " dim"),
+                      )}
+                      aria-label={"Tag filter " + t.name}
+                      aria-pressed={queryHasTag(query, t.name)}
+                      title={t.name}
+                      onPointerDown={(e) => startChipPress(t.name, e)}
+                      onPointerMove={moveChipPress}
+                      onPointerUp={() => endChipPress()}
+                      onPointerCancel={cancelChipPress}
+                      onContextMenu={(e) => e.preventDefault()}
+                      onClick={() => {
+                        if (chipHeld.current) {
+                          chipHeld.current = false;
+                          return;
+                        }
+                        toggle(t.name);
+                      }}
+                    >
+                      <Mark compact tag={t} />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           <div className="toolbar">
             <label className="row">
               {sort}

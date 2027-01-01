@@ -282,6 +282,17 @@ function defineStoreTests(label, createHarness, options = {}) {
         shared.library.items.map((item) => item.title).sort(),
         ["Dune: Part Two", "Perfect Days"],
       );
+      await h.db.upsertFilter("owner", {
+        id,
+        name: "Screens",
+        query: ".film or .tv",
+        token,
+      });
+      shared = await h.db.findPublic(token);
+      assert.deepEqual(
+        shared.library.items.map((item) => item.title).sort(),
+        ["Dune: Part Two", "Perfect Days"],
+      );
       assert.doesNotMatch(JSON.stringify(shared.library), /Radiohead|Softcult/);
       await h.db.upsertFilter("owner", {
         id,

@@ -509,13 +509,13 @@ export function FilterForm({
           value={value}
           required
           maxLength={512}
-          placeholder=".music .cd | .tv"
+          placeholder=".music .cd or .tv"
           onChange={(e) => type(e.target.value)}
         />
       </label>
       {!isTagQuery(value) && (
         <p className="hint">
-          Saved filters support tags only. Use .tag terms and |.
+          Saved filters support tags only. Use .tag terms, | or or.
         </p>
       )}
       {guest ? (

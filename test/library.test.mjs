@@ -6,8 +6,10 @@ import {
   librarySchema,
   isTagQuery,
   match,
+  orQueryTag,
   parseQuery,
   parseTags,
+  queryTagTone,
   searchText,
   shared,
   toggleQueryTag,
@@ -208,6 +210,32 @@ test("parseQuery splits OR groups and drops empty pipe segments", () => {
   assert.equal(toggleQueryTag(".film | .tv", "music"), ".film | .tv .music");
   assert.equal(toggleQueryTag(".film | .tv", "tv"), ".film");
 });
+test("standalone or is the OR operator; or inside words is not", () => {
+  assert.deepEqual(parseQuery(".film or .tv"), parseQuery(".film | .tv"));
+  assert.deepEqual(parseQuery(".film OR .tv"), parseQuery(".film | .tv"));
+  assert.deepEqual(parseQuery(".film Or .tv"), parseQuery(".film | .tv"));
+  assert.deepEqual(parseQuery("beatles .music OR beatles .film"), [
+    { tags: ["music"], words: ["beatles"] },
+    { tags: ["film"], words: ["beatles"] },
+  ]);
+  assert.deepEqual(parseQuery("Orwell"), [{ tags: [], words: ["orwell"] }]);
+  assert.deepEqual(parseQuery("door"), [{ tags: [], words: ["door"] }]);
+  assert.deepEqual(parseQuery(".horror"), [{ tags: ["horror"], words: [] }]);
+  assert.deepEqual(parseQuery("orwell or door"), [
+    { tags: [], words: ["orwell"] },
+    { tags: [], words: ["door"] },
+  ]);
+  assert.equal(isTagQuery(".film or .tv"), true);
+  assert.equal(isTagQuery(".film OR .tv"), true);
+  assert.equal(isTagQuery("or"), false);
+  assert.equal(toggleQueryTag(".film or .tv", "tv"), ".film");
+  assert.equal(orQueryTag("", "tv"), ".tv");
+  assert.equal(orQueryTag(".film", "tv"), ".film | .tv");
+  assert.equal(orQueryTag(".film | .tv", "tv"), ".film");
+  assert.equal(orQueryTag(".film or .tv", "tv"), ".film");
+  assert.equal(queryTagTone(".film | .tv", "film"), "other");
+  assert.equal(queryTagTone(".film | .tv", "tv"), "last");
+});
 test("OR groups match any alternative; public shares reject words and empty queries", () => {
   const lib = sample();
   const titles = (q) =>
@@ -216,6 +244,8 @@ test("OR groups match any alternative; public shares reject words and empty quer
     "Dune: Part Two",
     "Perfect Days",
   ]);
+  assert.deepEqual(titles(".film or .tv"), titles(".film | .tv"));
+  assert.deepEqual(titles("beatles .music OR beatles .film"), []);
   assert.deepEqual(titles(".film | .tv | .music"), [
     "See You in the Dark",
     "Dune: Part Two",
