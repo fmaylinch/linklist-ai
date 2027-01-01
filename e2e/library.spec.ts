@@ -679,7 +679,7 @@ test("private accounts, edits, conflict handling and revocable public links", as
   await expect(page.locator("article")).toHaveCount(1);
   await page.getByPlaceholder("e.g. word or .tag").fill("r:nobody");
   await expect(page.locator("article")).toHaveCount(0);
-  await page.getByRole("button", { name: "Clear filter" }).click();
+  await page.getByRole("button", { name: "Clear filter", exact: true }).click();
   await page.getByRole("button", { name: "Album", exact: true }).click();
   await expect(page.getByRole("dialog")).toContainText("Album");
   await expect(page.locator(".hero .itemDate")).toHaveCount(0);
