@@ -188,8 +188,11 @@ export default function Library({ share }: { share?: string }) {
         : b.added - a.added,
   );
   const filtered = parseQuery(query).length > 0;
-  const heading =
-    state.sharedName || active?.name || (filtered ? "Items" : "All items");
+  const heading = share
+    ? filtered
+      ? "Items"
+      : state.sharedName || "Shared items"
+    : active?.name || (filtered ? "Items" : "All items");
   const countLabel = filtered
     ? results.length + "/" + lib.items.length
     : String(results.length);
@@ -549,8 +552,8 @@ export default function Library({ share }: { share?: string }) {
           {!results.length && (
             <div className="empty">
               <Link2 size={40} />
-              <h2>{query ? "No matching items" : "Your library is empty"}</h2>
-              {query ? (
+              <h2>{filtered ? "No matching items" : "Your library is empty"}</h2>
+              {filtered ? (
                 <button className="soft" onClick={() => apply()}>
                   Clear filters
                 </button>

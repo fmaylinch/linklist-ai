@@ -292,9 +292,8 @@ test("private accounts, edits, conflict handling and revocable public links", as
   await page.getByRole("button", { name: "List view" }).click();
   await expect(page.locator("article")).not.toContainText("1999");
   await page.getByRole("button", { name: "Album", exact: true }).click();
-  await expect(page.getByRole("dialog").locator("time")).toHaveText(
-    "1999-02-18",
-  );
+  await expect(page.getByRole("dialog")).toContainText("Album");
+  await expect(page.getByRole("dialog").locator("time")).toHaveCount(0);
   await page.getByRole("button", { name: "Edit item" }).click();
   await page.route("**/api/import", (route) =>
     route.fulfill({
@@ -331,19 +330,34 @@ test("private accounts, edits, conflict handling and revocable public links", as
   await page
     .getByPlaceholder("Filter by keyword, .tag or |")
     .fill("1999-02 .music");
+  await expect(page.locator("article")).toHaveCount(1);
+  await page.getByPlaceholder("Filter by keyword, .tag or |").fill(".music");
   await page.getByRole("button", { name: "Save filter" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Name", { exact: true }).fill("Albums");
+  await dialog.getByLabel("Filter").fill("1999-02 .music");
+  await expect(dialog.getByText("Public links support tags only")).toBeVisible();
+  await expect(dialog.getByLabel("Public link")).toBeDisabled();
+  await dialog.getByLabel("Filter").fill(".music");
   await dialog.getByText("Public link").click();
   await dialog.getByText("Save and share").click();
   const url = await dialog.getByLabel("Public URL").inputValue();
   const visitor = await browser.newPage();
   await visitor.goto(url);
   await expect(visitor.locator("article")).toHaveCount(1);
+  await visitor
+    .getByPlaceholder("Filter by keyword, .tag or |")
+    .fill("album | missing");
+  await expect(visitor.locator("article")).toHaveCount(1);
+  await expect(visitor.locator(".heading.desktop span")).toHaveText("1/1");
+  await visitor
+    .getByPlaceholder("Filter by keyword, .tag or |")
+    .fill("missing | .film");
+  await expect(visitor.locator("article")).toHaveCount(0);
+  await expect(visitor.locator(".heading.desktop span")).toHaveText("0/1");
+  await visitor.getByRole("button", { name: "Clear filter", exact: true }).click();
   await visitor.getByRole("button", { name: "Album", exact: true }).click();
-  await expect(visitor.getByRole("dialog").locator("time")).toHaveText(
-    "1999-02-18",
-  );
+  await expect(visitor.getByRole("dialog")).toContainText("Album");
   await expect(visitor.getByText("Add link")).toHaveCount(0);
   expect(
     (
@@ -392,7 +406,7 @@ test("private accounts, edits, conflict handling and revocable public links", as
   await remove.click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByPlaceholder("Filter by keyword, .tag or |")).toHaveValue(
-    "1999-02",
+    "",
   );
   await visitor.goto(newURL);
   await expect(visitor.getByText(/no longer available/)).toBeVisible();
