@@ -38,7 +38,7 @@ export function Welcome({
             <Account landing />
           ) : (
             <div className="authTitle">
-              <h1>Explore Linklist</h1>
+              <h1>Explore MayLinks</h1>
               <p>
                 Sign-in is unavailable while the database is being connected.
                 Try the demo to save links in this browser.

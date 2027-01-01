@@ -1,8 +1,8 @@
-# Linklist
+# MayLinks
 
 Save albums, movies, books and websites in a personal library. Each card can have multiple links, an optional date, and tags with colors and Lucide icons.
 
-Live site: [linklist-ai.vercel.app](https://linklist-ai.vercel.app).
+Live site: [may-links.vercel.app](https://may-links.vercel.app). The repository stays [fmaylinch/linklist-ai](https://github.com/fmaylinch/linklist-ai).
 
 ## Run locally
 

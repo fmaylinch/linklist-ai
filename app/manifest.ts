@@ -1,7 +1,7 @@
 export default function manifest() {
   return {
-    name: "Linklist",
-    short_name: "Linklist",
+    name: "MayLinks",
+    short_name: "MayLinks",
     display: "standalone",
     start_url: "/",
     share_target: {
