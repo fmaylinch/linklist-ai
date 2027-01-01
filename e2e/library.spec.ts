@@ -150,6 +150,29 @@ test("or keyword and tag-chip long-press build OR groups", async ({ page }) => {
   await expect(input).toHaveValue(".film | .music .film");
 });
 
+test("sidebar handles reorder tags and keep the chip row in that order", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByText("Explore demo").click();
+  await expect(page.getByRole("button", { name: "Reorder music" })).toBeVisible();
+  const film = page.getByRole("button", { name: "Reorder film" });
+  const music = page.getByRole("button", { name: "Reorder music" });
+  const from = await film.boundingBox();
+  const to = await music.boundingBox();
+  await page.mouse.move(from!.x + from!.width / 2, from!.y + from!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to!.x + to!.width / 2, to!.y + to!.height / 2, {
+    steps: 12,
+  });
+  await page.mouse.up();
+  await expect(
+    page.getByRole("toolbar", { name: "Tag filters" }).getByRole("button").first(),
+  ).toHaveAttribute("aria-label", "Tag filter film");
+  await page.getByRole("button", { name: "Edit music", exact: true }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+});
+
 test("tag chip row scrolls sideways and hides with the header", async ({
   page,
 }) => {

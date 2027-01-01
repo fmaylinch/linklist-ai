@@ -281,7 +281,7 @@ aside .brand {
 }
 .nav svg,
 .more svg,
-.navrow > button:first-child > svg:first-child,
+.navrow > button.main > svg:first-child,
 .caption svg,
 .toolbar button svg {
   width: 19px;
@@ -311,18 +311,43 @@ aside .brand {
   min-width: 0;
   text-align: left;
 }
-.navrow > button:first-child,
+.navrow > button.main,
 .sidebarFoot > button:nth-child(2) {
   flex: 1;
   min-height: 39px;
 }
-.navrow > button:nth-child(2) {
+.navrow > button.edit {
   padding: 7px;
   opacity: 0.62;
 }
-.navrow > button:nth-child(2):hover {
+.navrow > button.edit:hover {
   opacity: 1;
   color: var(--focus);
+}
+.navrow > button.grip {
+  flex: none;
+  padding: 6px 2px;
+  margin-left: -4px;
+  color: var(--muted);
+  opacity: 0.7;
+  cursor: grab;
+  touch-action: none;
+}
+.navrow > button.grip:hover,
+.navrow.dragging > button.grip {
+  opacity: 1;
+  color: var(--focus);
+}
+.navrow.dragging {
+  position: relative;
+  z-index: 2;
+  background: var(--panel, var(--soft));
+  box-shadow: 0 10px 24px rgb(20 16 40 / 0.16);
+  scale: 1.02;
+  cursor: grabbing;
+}
+.navrow.sortable {
+  transition: transform 180ms ease, box-shadow 180ms ease, scale 180ms ease;
 }
 .navrow span,
 .copy p,

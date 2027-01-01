@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { Pool } from "pg";
 import {
   createStore,
+  migrateSqlite,
   postgresMigrate,
   postgresSchema,
   sqliteSchema,
@@ -32,6 +33,7 @@ async function withStore(label, run) {
   if (label === "sqlite") {
     const local = new DatabaseSync(":memory:");
     local.exec(sqliteSchema);
+    migrateSqlite(local);
     // Minimal user row for profile lookup.
     local.exec(`
       CREATE TABLE linklist_user (

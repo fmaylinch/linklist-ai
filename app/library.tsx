@@ -32,6 +32,7 @@ import {
   orQueryTag,
   parseQuery,
   queryHasTag,
+  sortItemTags,
   toggleQueryTag,
   updateTagQuery,
   type Item,
@@ -50,6 +51,7 @@ import {
   type Hold,
 } from "../lib/press";
 import { useLibrary } from "./storage";
+import { SortableList, SortableRow } from "./reorder";
 import { Brand, Cover, Lightbox, Mark, Modal, errorText } from "./ui";
 import { Account, ApiTokens, FilterForm, TagForm, ItemForm } from "./forms";
 
@@ -356,7 +358,7 @@ export default function Library({ share }: { share?: string }) {
   function chips(item: Item, compact = true) {
     return (
       <div className="chips">
-        {item.tags.map((n) => (
+        {sortItemTags(item.tags, lib.tags).map((n) => (
           <button
             type="button"
             className={chipClass(n, compact ? "pill" : "soft")}
@@ -435,24 +437,41 @@ export default function Library({ share }: { share?: string }) {
                     <Plus />
                   </button>
                 </div>
-                {lib.filters.map((f) => (
-                  <div
-                    key={f.id}
-                    className={"navrow " + (selected === f.id ? "active" : "")}
-                  >
-                    <button onClick={() => apply(f)}>
-                      <Bookmark />
-                      <span>{f.name}</span>
-                      {f.token && <Globe size={15} />}
-                    </button>
-                    <button
-                      aria-label={"Manage " + f.name}
-                      onClick={() => editFilter(f)}
+                <SortableList
+                  ids={lib.filters.map((f) => f.id)}
+                  onReorder={(ids) =>
+                    api.reorderFilters(ids).catch((e) => fail(errorText(e)))
+                  }
+                >
+                  {lib.filters.map((f) => (
+                    <SortableRow
+                      key={f.id}
+                      id={f.id}
+                      className={
+                        "navrow " + (selected === f.id ? "active" : "")
+                      }
+                      label={f.name}
                     >
-                      <Ellipsis size={17} />
-                    </button>
-                  </div>
-                ))}
+                      {(handle) => (
+                        <>
+                          {handle}
+                          <button className="main" onClick={() => apply(f)}>
+                            <Bookmark />
+                            <span>{f.name}</span>
+                            {f.token && <Globe size={15} />}
+                          </button>
+                          <button
+                            className="edit"
+                            aria-label={"Manage " + f.name}
+                            onClick={() => editFilter(f)}
+                          >
+                            <Ellipsis size={17} />
+                          </button>
+                        </>
+                      )}
+                    </SortableRow>
+                  ))}
+                </SortableList>
                 {!lib.filters.length && (
                   <p className="hint">Save a search to find it here.</p>
                 )}
@@ -466,43 +485,74 @@ export default function Library({ share }: { share?: string }) {
                 </button>
               )}
             </div>
-            {lib.tags.slice(0, limitTags ? 6 : undefined).map((t) => (
-              <div
-                key={t.name}
-                className={
-                  "navrow tagrow " +
-                  (queryHasTag(query, t.name) ? "active" : "")
-                }
-              >
-                <button
-                  className={chipClass(t.name)}
-                  aria-pressed={queryHasTag(query, t.name)}
-                  onPointerDown={(e) => startChipPress(t.name, e)}
-                  onPointerMove={moveChipPress}
-                  onPointerUp={() => endChipPress()}
-                  onPointerCancel={cancelChipPress}
-                  onContextMenu={(e) => e.preventDefault()}
-                  onClick={() => {
-                    if (chipHeld.current) {
-                      chipHeld.current = false;
-                      return;
+            <SortableList
+              ids={lib.tags
+                .slice(0, !share && limitTags ? 6 : undefined)
+                .map((t) => t.name)}
+              disabled={!!share}
+              onReorder={(names) => {
+                const visible = new Set(
+                  lib.tags
+                    .slice(0, limitTags ? 6 : undefined)
+                    .map((t) => t.name),
+                );
+                const rest = lib.tags
+                  .filter((t) => !visible.has(t.name))
+                  .map((t) => t.name);
+                api
+                  .reorderTags([...names, ...rest])
+                  .catch((e) => fail(errorText(e)));
+              }}
+            >
+              {lib.tags
+                .slice(0, !share && limitTags ? 6 : undefined)
+                .map((t) => (
+                  <SortableRow
+                    key={t.name}
+                    id={t.name}
+                    disabled={!!share}
+                    label={t.name}
+                    className={
+                      "navrow tagrow " +
+                      (queryHasTag(query, t.name) ? "active" : "")
                     }
-                    toggle(t.name);
-                  }}
-                >
-                  <Mark tag={t} />
-                  <small>{counts.get(t.name) ?? 0}</small>
-                </button>
-                {!share && (
-                  <button
-                    aria-label={"Edit " + t.name}
-                    onClick={() => editTag(t)}
                   >
-                    <Pencil size={14} />
-                  </button>
-                )}
-              </div>
-            ))}
+                    {(handle) => (
+                      <>
+                        {handle}
+                        <button
+                          className={"main " + chipClass(t.name)}
+                          aria-pressed={queryHasTag(query, t.name)}
+                          onPointerDown={(e) => startChipPress(t.name, e)}
+                          onPointerMove={moveChipPress}
+                          onPointerUp={() => endChipPress()}
+                          onPointerCancel={cancelChipPress}
+                          onContextMenu={(e) => e.preventDefault()}
+                          onClick={() => {
+                            if (chipHeld.current) {
+                              chipHeld.current = false;
+                              return;
+                            }
+                            toggle(t.name);
+                          }}
+                        >
+                          <Mark tag={t} />
+                          <small>{counts.get(t.name) ?? 0}</small>
+                        </button>
+                        {!share && (
+                          <button
+                            className="edit"
+                            aria-label={"Edit " + t.name}
+                            onClick={() => editTag(t)}
+                          >
+                            <Pencil size={14} />
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </SortableRow>
+                ))}
+            </SortableList>
             {lib.tags.length > 6 && (
               <button className="more" onClick={() => limit(!limitTags)}>
                 {limitTags ? <ChevronDown /> : <ChevronUp />}

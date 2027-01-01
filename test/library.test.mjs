@@ -8,9 +8,11 @@ import {
   match,
   orQueryTag,
   parseQuery,
+  applyOrder,
   parseTags,
   queryHasTag,
   searchText,
+  sortItemTags,
   shared,
   toggleQueryTag,
   tagDeleteSchema,
@@ -288,4 +290,18 @@ test("search covers title/author/description/tags only, not link URLs or labels"
   assert.equal(match(rainbows, "spotify"), false);
   assert.equal(match(rainbows, "apple"), false);
   assert.ok(match(rainbows, "radiohead"));
+});
+test("applyOrder ignores unknown keys and keeps omitted items last", () => {
+  const tags = [{ name: "music" }, { name: "film" }, { name: "books" }];
+  assert.deepEqual(
+    applyOrder(tags, ["film", "missing", "music", "film"], (tag) => tag.name).map(
+      (tag) => tag.name,
+    ),
+    ["film", "music", "books"],
+  );
+  assert.deepEqual(sortItemTags(["cd", "music", "film"], tags), [
+    "music",
+    "film",
+    "cd",
+  ]);
 });

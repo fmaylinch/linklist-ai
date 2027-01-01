@@ -5,6 +5,7 @@ import {
   isTagQuery,
   itemSchema,
   librarySchema,
+  applyOrder,
   parseQuery,
   searchText,
   updateTagQuery,
@@ -26,6 +27,7 @@ CREATE TABLE IF NOT EXISTS linklist_tags (
   name TEXT NOT NULL,
   color TEXT,
   icon TEXT,
+  position INTEGER,
   UNIQUE (owner_id, name)
 );
 
@@ -34,7 +36,8 @@ CREATE TABLE IF NOT EXISTS linklist_filters (
   owner_id TEXT NOT NULL,
   name TEXT NOT NULL,
   query TEXT NOT NULL,
-  token TEXT UNIQUE
+  token TEXT UNIQUE,
+  position INTEGER
 );
 CREATE INDEX IF NOT EXISTS linklist_filters_owner
   ON linklist_filters (owner_id);
@@ -105,7 +108,80 @@ ${tables}
 /** Widen columns created by older deploys; safe when already BIGINT / empty. */
 export const postgresMigrate = `
 ALTER TABLE linklist_items ALTER COLUMN added TYPE BIGINT;
+ALTER TABLE linklist_tags ADD COLUMN IF NOT EXISTS position integer;
+ALTER TABLE linklist_filters ADD COLUMN IF NOT EXISTS position integer;
+UPDATE linklist_tags AS target
+SET position = ranked.position
+FROM (
+  SELECT missing.id,
+    COALESCE(base.max_pos, -1) + missing.n AS position
+  FROM (
+    SELECT id, owner_id,
+      ROW_NUMBER() OVER (PARTITION BY owner_id ORDER BY ctid) AS n
+    FROM linklist_tags
+    WHERE position IS NULL
+  ) AS missing
+  LEFT JOIN (
+    SELECT owner_id, MAX(position) AS max_pos
+    FROM linklist_tags
+    GROUP BY owner_id
+  ) AS base ON base.owner_id = missing.owner_id
+) AS ranked
+WHERE target.id = ranked.id AND target.position IS NULL;
+UPDATE linklist_filters AS target
+SET position = ranked.position
+FROM (
+  SELECT missing.id,
+    COALESCE(base.max_pos, -1) + missing.n AS position
+  FROM (
+    SELECT id, owner_id,
+      ROW_NUMBER() OVER (PARTITION BY owner_id ORDER BY ctid) AS n
+    FROM linklist_filters
+    WHERE position IS NULL
+  ) AS missing
+  LEFT JOIN (
+    SELECT owner_id, MAX(position) AS max_pos
+    FROM linklist_filters
+    GROUP BY owner_id
+  ) AS base ON base.owner_id = missing.owner_id
+) AS ranked
+WHERE target.id = ranked.id AND target.position IS NULL;
 `;
+
+/** SQLite has no ADD COLUMN IF NOT EXISTS; add `position` only when missing. */
+export function migrateSqlite(local: DatabaseSync) {
+  for (const table of ["linklist_tags", "linklist_filters"] as const) {
+    const columns = local.prepare(`PRAGMA table_info(${table})`).all() as {
+      name: string;
+    }[];
+    if (!columns.some((column) => column.name === "position"))
+      local.exec(`ALTER TABLE ${table} ADD COLUMN position integer`);
+  }
+  local.exec(`
+    UPDATE linklist_tags
+    SET position = (
+      SELECT COALESCE(MAX(position), -1) FROM linklist_tags AS placed
+      WHERE placed.owner_id = linklist_tags.owner_id
+    ) + (
+      SELECT COUNT(*) FROM linklist_tags AS earlier
+      WHERE earlier.owner_id = linklist_tags.owner_id
+        AND earlier.position IS NULL
+        AND earlier.rowid <= linklist_tags.rowid
+    )
+    WHERE position IS NULL;
+    UPDATE linklist_filters
+    SET position = (
+      SELECT COALESCE(MAX(position), -1) FROM linklist_filters AS placed
+      WHERE placed.owner_id = linklist_filters.owner_id
+    ) + (
+      SELECT COUNT(*) FROM linklist_filters AS earlier
+      WHERE earlier.owner_id = linklist_filters.owner_id
+        AND earlier.position IS NULL
+        AND earlier.rowid <= linklist_filters.rowid
+    )
+    WHERE position IS NULL;
+  `);
+}
 
 /** @deprecated use sqliteSchema / postgresSchema */
 export const schema = sqliteSchema;
@@ -226,13 +302,13 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
     ).rows;
     const tags = (
       await db.run(
-        "SELECT id,name,color,icon FROM linklist_tags WHERE owner_id=$1",
+        "SELECT id,name,color,icon FROM linklist_tags WHERE owner_id=$1 ORDER BY position, name",
         [owner],
       )
     ).rows;
     const filters = (
       await db.run(
-        "SELECT id,name,query,token FROM linklist_filters WHERE owner_id=$1",
+        "SELECT id,name,query,token FROM linklist_filters WHERE owner_id=$1 ORDER BY position, name",
         [owner],
       )
     ).rows;
@@ -277,8 +353,8 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
       if (byName.has(name)) continue;
       const id = randomUUID();
       await exec.run(
-        "INSERT INTO linklist_tags (id,owner_id,name) VALUES ($1,$2,$3)",
-        [id, owner, name],
+        "INSERT INTO linklist_tags (id,owner_id,name,position) VALUES ($1,$2,$3,$4)",
+        [id, owner, name, await nextPosition(exec, "linklist_tags", owner)],
       );
       byName.set(name, id);
     }
@@ -373,8 +449,15 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
         ).rows[0];
         if (exists) return false;
         await exec.run(
-          "INSERT INTO linklist_tags (id,owner_id,name,color,icon) VALUES ($1,$2,$3,$4,$5)",
-          [randomUUID(), owner, tag.name, tag.color ?? null, tag.icon ?? null],
+          "INSERT INTO linklist_tags (id,owner_id,name,color,icon,position) VALUES ($1,$2,$3,$4,$5,$6)",
+          [
+            randomUUID(),
+            owner,
+            tag.name,
+            tag.color ?? null,
+            tag.icon ?? null,
+            await nextPosition(exec, "linklist_tags", owner),
+          ],
         );
         return true;
       }
@@ -491,14 +574,21 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
     ).rows[0];
     if (existing && String(existing.owner_id) !== owner) return false;
     await db.run(
-      `INSERT INTO linklist_filters (id,owner_id,name,query,token)
-       VALUES ($1,$2,$3,$4,$5)
+      `INSERT INTO linklist_filters (id,owner_id,name,query,token,position)
+       VALUES ($1,$2,$3,$4,$5,$6)
        ON CONFLICT(id) DO UPDATE SET
          name=excluded.name,
          query=excluded.query,
          token=excluded.token
        WHERE linklist_filters.owner_id=excluded.owner_id`,
-      [filter.id, owner, filter.name, filter.query, filter.token],
+      [
+        filter.id,
+        owner,
+        filter.name,
+        filter.query,
+        filter.token,
+        await nextPosition(db, "linklist_filters", owner),
+      ],
     );
     return true;
   }
@@ -533,7 +623,7 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
     const groups = parseQuery(query);
     const tagRows = (
       await db.run(
-        "SELECT id,name,color,icon FROM linklist_tags WHERE owner_id=$1",
+        "SELECT id,name,color,icon FROM linklist_tags WHERE owner_id=$1 ORDER BY position, name",
         [owner],
       )
     ).rows;
@@ -684,6 +774,58 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
     }
   }
 
+  async function nextPosition(
+    exec: Exec,
+    table: "linklist_tags" | "linklist_filters",
+    owner: string,
+  ) {
+    const row = (
+      await exec.run(
+        `SELECT COALESCE(MAX(position), -1) AS n FROM ${table} WHERE owner_id=$1`,
+        [owner],
+      )
+    ).rows[0];
+    return Number(row?.n ?? -1) + 1;
+  }
+
+  async function reorderTags(owner: string, names: string[]) {
+    return db.transaction(async (exec) => {
+      const rows = (
+        await exec.run(
+          "SELECT name FROM linklist_tags WHERE owner_id=$1 ORDER BY position, name",
+          [owner],
+        )
+      ).rows.map((row) => ({ name: String(row.name) }));
+      const next = applyOrder(rows, names, (row) => row.name);
+      for (const [position, row] of next.entries()) {
+        await exec.run(
+          "UPDATE linklist_tags SET position=$1 WHERE owner_id=$2 AND name=$3",
+          [position, owner, row.name],
+        );
+      }
+      return true;
+    });
+  }
+
+  async function reorderFilters(owner: string, ids: string[]) {
+    return db.transaction(async (exec) => {
+      const rows = (
+        await exec.run(
+          "SELECT id FROM linklist_filters WHERE owner_id=$1 ORDER BY position, name",
+          [owner],
+        )
+      ).rows.map((row) => ({ id: String(row.id) }));
+      const next = applyOrder(rows, ids, (row) => row.id);
+      for (const [position, row] of next.entries()) {
+        await exec.run(
+          "UPDATE linklist_filters SET position=$1 WHERE owner_id=$2 AND id=$3",
+          [position, owner, row.id],
+        );
+      }
+      return true;
+    });
+  }
+
   return {
     read,
     ownerTagNames,
@@ -693,6 +835,8 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
     removeTag,
     upsertFilter,
     deleteFilter,
+    reorderTags,
+    reorderFilters,
     findPublic,
     createApiToken,
     listApiTokens,
