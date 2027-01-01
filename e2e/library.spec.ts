@@ -54,16 +54,54 @@ test("guest library, motion, filtering, custom tags and offline reload", async (
   await page.getByRole("button", { name: "Save filter" }).click();
   const save = page.getByRole("dialog");
   await expect(save.getByText("Saved filters support tags only")).toBeVisible();
+  await expect(save.getByLabel("Filter")).toHaveAttribute("aria-invalid", "true");
+  await expect(save.getByLabel("Filter")).toHaveAttribute(
+    "aria-describedby",
+    "filter-query-hint",
+  );
+  await expect(save.locator("#filter-query-hint")).toHaveCSS(
+    "color",
+    "rgb(224, 86, 98)",
+  );
+  await expect(save.getByLabel("Filter")).toHaveCSS(
+    "border-top-color",
+    "rgb(224, 86, 98)",
+  );
   await expect(
     save.getByRole("button", { name: "Save filter", exact: true }),
   ).toBeDisabled();
+  await save.getByLabel("Filter").fill("");
+  await expect(save.getByLabel("Filter")).not.toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  await expect(save.locator("#filter-query-hint")).toHaveCSS(
+    "color",
+    "rgb(103, 101, 123)",
+  );
   await save.getByLabel("Filter").fill(".music .disc");
+  await expect(save.getByLabel("Filter")).not.toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  await expect(save.locator("#filter-query-hint")).toHaveCount(0);
   await save.getByLabel("Name", { exact: true }).fill("Discs");
   await save.getByRole("button", { name: "Save filter", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Discs", exact: true }),
   ).toBeVisible();
+  await page.getByRole("button", { name: "Manage filter" }).click();
+  const manage = page.getByRole("dialog");
+  await manage.getByLabel("Filter").fill(".film | .tv text");
+  await expect(manage.getByLabel("Filter")).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  await expect(
+    manage.getByRole("button", { name: "Save filter", exact: true }),
+  ).toBeDisabled();
+  await manage.getByRole("button", { name: "Close" }).click();
   await page.getByRole("button", { name: "Clear filter" }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: "dark" });

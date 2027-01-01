@@ -119,6 +119,15 @@ small {
   color: var(--muted);
   font-weight: 450;
 }
+.hint.invalid {
+  color: #e05662;
+}
+.sheet input[aria-invalid="true"] {
+  border-color: #e05662;
+}
+.sheet input[aria-invalid="true"]:focus-visible {
+  outline-color: #e05662;
+}
 .primary,
 .soft,
 .borderBtn,

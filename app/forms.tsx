@@ -478,6 +478,7 @@ export function FilterForm({
     [error, fail] = useState(""),
     [copied, copy] = useState(false);
   const [current, update] = useState(filter);
+  const invalid = !!value.trim() && !isTagQuery(value);
   const link = current?.token
     ? location.origin + "/share/" + current.token
     : "";
@@ -525,11 +526,16 @@ export function FilterForm({
           required
           maxLength={512}
           placeholder=".music .cd or .tv"
+          aria-invalid={invalid || undefined}
+          aria-describedby={!isTagQuery(value) ? "filter-query-hint" : undefined}
           onChange={(e) => type(e.target.value)}
         />
       </label>
       {!isTagQuery(value) && (
-        <p className="hint">
+        <p
+          id="filter-query-hint"
+          className={invalid ? "hint invalid" : "hint"}
+        >
           Saved filters support tags only. Use .tag terms, | or or.
         </p>
       )}
