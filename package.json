@@ -1,5 +1,8 @@
 {
   "dependencies": {
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/sortable": "^10.0.0",
+    "@dnd-kit/utilities": "^3.2.2",
     "@fontsource-variable/inter": "^6.0.1",
     "@neon/config": "^1.20.2",
     "@neon/env": "^2.2.3",
@@ -19,7 +22,7 @@
     "zod": "^4.6.7"
   },
   "name": "linklist",
-  "version": "0.4.14",
+  "version": "0.4.15",
   "type": "module",
   "scripts": {
     "test": "node --test --test-isolation=none test/*.test.mjs",

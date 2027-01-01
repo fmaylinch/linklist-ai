@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import {
   createStore,
+  migrateSqlite,
   postgresMigrate,
   postgresSchema,
   sqliteSchema,
@@ -74,8 +75,10 @@ async function initialize() {
   try {
     await lock?.query("BEGIN");
     await lock?.query("SELECT pg_advisory_xact_lock(481670203)");
-    if (local) local.exec(sqliteSchema);
-    else {
+    if (local) {
+      local.exec(sqliteSchema);
+      migrateSqlite(local);
+    } else {
       await pool!.query(postgresSchema);
       await pool!.query(postgresMigrate);
     }

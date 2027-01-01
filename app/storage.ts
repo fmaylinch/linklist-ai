@@ -1,6 +1,7 @@
 import Dexie from "dexie";
 import { useEffect, useRef, useState } from "react";
 import {
+  applyOrder,
   changeTag,
   deleteTag,
   librarySchema,
@@ -26,6 +27,8 @@ export type LibraryAPI = {
   deleteTag: (name: string) => Promise<void>;
   upsertFilter: (filter: Saved) => Promise<void>;
   deleteFilter: (id: string) => Promise<void>;
+  reorderTags: (names: string[]) => Promise<void>;
+  reorderFilters: (ids: string[]) => Promise<void>;
 };
 const storage = new Dexie("linklist");
 storage.version(1).stores({ snapshots: "key" });
@@ -160,6 +163,26 @@ export function useLibrary(share?: string) {
     }
   }
 
+  async function reorder(
+    remote: () => Promise<unknown>,
+    apply: (library: Library) => Library,
+  ) {
+    if (!state || share || saving.current)
+      throw Error("Please try again in a moment.");
+    if (offline && state.user) throw Error("Reconnect to save changes.");
+    const previous = state.library;
+    saving.current = true;
+    try {
+      await commit(apply(previous));
+      if (state.user) await remote();
+    } catch (error) {
+      await commit(previous).catch(() => {});
+      throw error;
+    } finally {
+      saving.current = false;
+    }
+  }
+
   const api: LibraryAPI = {
     upsertItem: (item) =>
       mutate(
@@ -189,7 +212,7 @@ export function useLibrary(share?: string) {
         () => request("filters", "PUT", filter),
         (lib) => ({
           ...lib,
-          filters: [filter, ...lib.filters.filter((f) => f.id !== filter.id)],
+          filters: [...lib.filters.filter((f) => f.id !== filter.id), filter],
         }),
       ),
     deleteFilter: (id) =>
@@ -198,6 +221,22 @@ export function useLibrary(share?: string) {
         (lib) => ({
           ...lib,
           filters: lib.filters.filter((f) => f.id !== id),
+        }),
+      ),
+    reorderTags: (names) =>
+      reorder(
+        () => request("tags/order", "PUT", { names }),
+        (lib) => ({
+          ...lib,
+          tags: applyOrder(lib.tags, names, (tag) => tag.name),
+        }),
+      ),
+    reorderFilters: (ids) =>
+      reorder(
+        () => request("filters/order", "PUT", { ids }),
+        (lib) => ({
+          ...lib,
+          filters: applyOrder(lib.filters, ids, (filter) => filter.id),
         }),
       ),
   };

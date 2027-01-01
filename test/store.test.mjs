@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { Pool } from "pg";
 import {
   createStore,
+  migrateSqlite,
   postgresMigrate,
   postgresSchema,
   sqliteSchema,
@@ -82,6 +83,7 @@ test(
 function sqliteHarness() {
   const local = new DatabaseSync(":memory:");
   local.exec(sqliteSchema);
+  migrateSqlite(local);
   return {
     db: createStore(local, null),
     async tagId(owner, name) {

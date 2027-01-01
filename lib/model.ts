@@ -51,6 +51,14 @@ export const tagWriteSchema = tagSchema.extend({
 });
 /** DELETE /api/tags body. */
 export const tagDeleteSchema = z.object({ name: tagName });
+/** PUT /api/tags/order body. Unknown names are ignored by the store. */
+export const tagOrderSchema = z.object({
+  names: z.array(tagName).max(2000),
+});
+/** PUT /api/filters/order body. Unknown ids are ignored by the store. */
+export const filterOrderSchema = z.object({
+  ids: z.array(z.uuid()).max(500),
+});
 const url = z
   .string()
   .max(2048)
@@ -305,6 +313,31 @@ export function changeTag(lib: Library, tag: Tag, old?: string): Library {
       query: updateTagQuery(f.query, old, tag.name),
     })),
   };
+}
+/** Apply a requested order, ignoring unknown keys and keeping omitted items last. */
+export function applyOrder<T>(
+  items: T[],
+  keys: string[],
+  id: (item: T) => string,
+) {
+  const byId = new Map(items.map((item) => [id(item), item]));
+  const seen = new Set<string>();
+  const next: T[] = [];
+  for (const key of keys) {
+    const item = byId.get(key);
+    if (!item || seen.has(key)) continue;
+    seen.add(key);
+    next.push(item);
+  }
+  for (const item of items) if (!seen.has(id(item))) next.push(item);
+  return next;
+}
+/** Sort item tag names to match the library tag list. */
+export function sortItemTags(tags: string[], order: { name: string }[]) {
+  const rank = new Map(order.map((tag, i) => [tag.name, i]));
+  return [...tags].sort(
+    (a, b) => (rank.get(a) ?? order.length) - (rank.get(b) ?? order.length),
+  );
 }
 export function withItem(lib: Library, item: Item): Library {
   const tags = [
