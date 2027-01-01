@@ -261,6 +261,75 @@ test("tag chip row scrolls sideways and hides with the header", async ({
   await expect(bar).not.toBeInViewport();
 });
 
+test("choosing the active sort again reverses it and shows the direction", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByText("Explore demo").click();
+  const titles = () =>
+    page.locator("article h2").evaluateAll((els) =>
+      els.map((el) => el.textContent?.trim()),
+    );
+  const sortButton = page.getByRole("button", { name: "Sort items" });
+  await expect(sortButton.locator(".sortDir svg")).toHaveClass(/lucide-arrow-down/);
+  expect(await titles()).toEqual([
+    "See You in the Dark",
+    "Dune: Part Two",
+    "The Creative Act",
+    "In Rainbows",
+    "Perfect Days",
+    "Forms of Light",
+  ]);
+  await sortButton.click();
+  await page.getByRole("option", { name: "Recently added" }).click();
+  await expect(sortButton.locator(".sortDir svg")).toHaveClass(/lucide-arrow-up/);
+  expect(await titles()).toEqual([
+    "Forms of Light",
+    "Perfect Days",
+    "In Rainbows",
+    "The Creative Act",
+    "Dune: Part Two",
+    "See You in the Dark",
+  ]);
+  await sortButton.click();
+  const activeSort = page.getByRole("option", { name: "Recently added" });
+  await expect(activeSort.locator(".sortDir svg")).toHaveClass(
+    /lucide-arrow-up/,
+  );
+  expect((await activeSort.boundingBox())!.height).toBeLessThan(44);
+  await page.getByRole("option", { name: "Title" }).click();
+  await expect(sortButton.locator(".sortDir svg")).toHaveClass(/lucide-arrow-up/);
+  expect(await titles()).toEqual([
+    "Dune: Part Two",
+    "Forms of Light",
+    "In Rainbows",
+    "Perfect Days",
+    "See You in the Dark",
+    "The Creative Act",
+  ]);
+  await sortButton.click();
+  await page.getByRole("option", { name: "Title" }).click();
+  await expect(sortButton.locator(".sortDir svg")).toHaveClass(/lucide-arrow-down/);
+  expect((await titles())[0]).toBe("The Creative Act");
+  await sortButton.click();
+  await page.getByRole("option", { name: "Newest date" }).click();
+  await expect(sortButton.locator(".sortDir svg")).toHaveClass(/lucide-arrow-down/);
+  expect((await titles())[0]).toBe("Dune: Part Two");
+  await sortButton.click();
+  await page.getByRole("option", { name: "Newest date" }).click();
+  await expect(sortButton.locator(".sortDir svg")).toHaveClass(/lucide-arrow-up/);
+  expect((await titles()).at(-1)).toBe("Dune: Part Two");
+  await sortButton.click();
+  await page.getByRole("option", { name: "Shuffle" }).click();
+  await expect(sortButton.locator(".sortDir")).toHaveCount(0);
+  const shuffled = await titles();
+  await sortButton.click();
+  await page.getByRole("option", { name: "Shuffle" }).click();
+  await expect(sortButton).toHaveText("Shuffle");
+  expect(shuffled).toHaveLength(6);
+  expect(await titles()).toHaveLength(6);
+});
+
 test("shuffle keeps a random order and item dates sit under the description", async ({
   page,
 }) => {
@@ -655,6 +724,16 @@ test("private accounts, edits, conflict handling and revocable public links", as
   await expect(visitor.getByRole("button", { name: "List view" })).toHaveClass(
     /chosen/,
   );
+  await visitor.getByRole("button", { name: "Sort items" }).click();
+  await visitor.getByRole("option", { name: "Title" }).click();
+  await expect(
+    visitor.getByRole("button", { name: "Sort items" }).locator(".sortDir svg"),
+  ).toHaveClass(/lucide-arrow-up/);
+  await visitor.getByRole("button", { name: "Sort items" }).click();
+  await visitor.getByRole("option", { name: "Title" }).click();
+  await expect(
+    visitor.getByRole("button", { name: "Sort items" }).locator(".sortDir svg"),
+  ).toHaveClass(/lucide-arrow-down/);
   await expect(
     visitor.getByRole("toolbar", { name: "Tag filters" }),
   ).toBeVisible();

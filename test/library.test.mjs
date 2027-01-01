@@ -12,11 +12,13 @@ import {
   orQueryTag,
   parseQuery,
   applyOrder,
+  compareItems,
   orderByIds,
   parseTags,
   queryHasTag,
   shuffleItems,
   searchText,
+  sortArrow,
   sortItemTags,
   shared,
   toggleQueryTag,
@@ -372,6 +374,31 @@ test("applyOrder ignores unknown keys and keeps omitted items last", () => {
     "cd",
   ]);
 });
+test("item sorts reverse when asked and arrows match the active direction", () => {
+  const items = [
+    { title: "Beta", date: "2024-01-02", added: 20 },
+    { title: "Alpha", added: 30 },
+    { title: "Gamma", date: "2023", added: 10 },
+  ];
+  const titles = (sort, reversed = false) =>
+    [...items]
+      .sort((a, b) => compareItems(a, b, sort, reversed))
+      .map((item) => item.title);
+  assert.deepEqual(titles("Recently added"), ["Alpha", "Beta", "Gamma"]);
+  assert.deepEqual(titles("Recently added", true), ["Gamma", "Beta", "Alpha"]);
+  assert.deepEqual(titles("Title"), ["Alpha", "Beta", "Gamma"]);
+  assert.deepEqual(titles("Title", true), ["Gamma", "Beta", "Alpha"]);
+  assert.deepEqual(titles("Newest date"), ["Beta", "Gamma", "Alpha"]);
+  assert.deepEqual(titles("Newest date", true), ["Alpha", "Gamma", "Beta"]);
+  assert.equal(sortArrow("Title", false), "up");
+  assert.equal(sortArrow("Title", true), "down");
+  assert.equal(sortArrow("Newest date", false), "down");
+  assert.equal(sortArrow("Newest date", true), "up");
+  assert.equal(sortArrow("Recently added", false), "down");
+  assert.equal(sortArrow("Recently added", true), "up");
+  assert.equal(sortArrow("Shuffle", false), null);
+});
+
 test("shuffleItems is Fisher-Yates and orderByIds keeps that order while filtering", () => {
   const items = ["a", "b", "c", "d"];
   const rolls = [0.9, 0.1, 0.5];

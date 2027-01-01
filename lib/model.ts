@@ -372,6 +372,35 @@ export function applyOrder<T>(
   return next;
 }
 /** Fisher-Yates shuffle. Does not mutate the input. */
+export const itemSorts = [
+  "Recently added",
+  "Newest date",
+  "Title",
+  "Shuffle",
+] as const;
+export type ItemSort = (typeof itemSorts)[number];
+
+/** Default directions: newest added, newest date, title A to Z. */
+export function compareItems(
+  a: { title: string; date?: string; added: number },
+  b: { title: string; date?: string; added: number },
+  sort: Exclude<ItemSort, "Shuffle">,
+  reversed = false,
+) {
+  const direction = reversed ? -1 : 1;
+  if (sort === "Title") return direction * a.title.localeCompare(b.title);
+  if (sort === "Newest date")
+    return direction * (b.date ?? "").localeCompare(a.date ?? "");
+  return direction * (b.added - a.added);
+}
+
+/** Ascending sorts point up; newest-first sorts point down until reversed. */
+export function sortArrow(sort: ItemSort, reversed: boolean) {
+  if (sort === "Shuffle") return null;
+  const ascending = sort === "Title" ? !reversed : reversed;
+  return ascending ? "up" : "down";
+}
+
 export function shuffleItems<T>(items: T[], random = Math.random) {
   const next = [...items];
   for (let i = next.length - 1; i > 0; i--) {
