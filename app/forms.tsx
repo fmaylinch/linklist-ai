@@ -638,6 +638,7 @@ function fresh(url: string): Item {
     image: "",
     author: "",
     description: "",
+    recommended: "",
     tags: [],
     links: [{ name: "", url }],
     added: Date.now(),
@@ -719,6 +720,7 @@ export function ItemForm({
       const entry = {
         ...draft,
         title: draft.title.trim(),
+        recommended: (draft.recommended ?? "").trim(),
         tags: parseTags(tagText),
       };
       if (!itemSchema.safeParse(entry).success)
@@ -899,6 +901,15 @@ export function ItemForm({
               maxLength={10}
               value={draft.date ?? ""}
               onChange={(e) => patch({ date: e.target.value || undefined })}
+            />
+          </label>
+          <label>
+            Recommended by
+            <input
+              placeholder="Names, separated by spaces"
+              maxLength={180}
+              value={draft.recommended ?? ""}
+              onChange={(e) => patch({ recommended: e.target.value })}
             />
           </label>
           {draft.links.slice(1).map((l, i) => (

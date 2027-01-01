@@ -1068,10 +1068,14 @@ input[type="color"] {
   line-height: 1.6;
   font-weight: 430;
 }
-.itemDate {
+.itemDate,
+.itemRecommended {
   color: var(--muted);
   font-size: 13px;
   margin: -8px 0 20px;
+}
+.itemDate + .itemRecommended {
+  margin-top: -16px;
 }
 .sortMenu {
   position: relative;

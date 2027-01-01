@@ -6,6 +6,7 @@ import {
   deleteTag,
   filterSchema,
   librarySchema,
+  itemSchema,
   isTagQuery,
   match,
   normalizeSavedQuery,
@@ -340,6 +341,30 @@ test("OR groups match any alternative; public shares reject words and empty quer
   assert.equal(shared(lib, key).library.items.length, 0);
   lib.filters[0].query = "|";
   assert.equal(shared(lib, key).library.items.length, 0);
+});
+test("recommended names become r: tokens in search text", () => {
+  const parsed = itemSchema.parse({
+    id: "rec-1",
+    title: "Album",
+    author: "Artist",
+    description: "Studio album",
+    image: "",
+    tags: ["music"],
+    added: 1,
+    links: [{ name: "Site", url: "https://example.com/album" }],
+  });
+  assert.equal(parsed.recommended, "");
+  assert.equal(
+    itemSchema.safeParse({ ...parsed, recommended: "x".repeat(181) }).success,
+    false,
+  );
+  const item = { ...parsed, recommended: "David Max" };
+  assert.match(searchText(item), /\br:david\b/);
+  assert.match(searchText(item), /\br:max\b/);
+  assert.equal(match(item, "r:david"), true);
+  assert.equal(match(item, "r:max"), true);
+  assert.equal(match(item, "r:maxine"), false);
+  assert.equal(isTagQuery("r:david"), false);
 });
 test("search covers title, author, description and dates, not tags, link URLs or labels", () => {
   const lib = sample();

@@ -88,6 +88,7 @@ export const itemSchema = z.object({
     z.string().regex(/^\/covers\/[0-5]\.webp$/),
   ]),
   date: itemDate.optional(),
+  recommended: z.string().trim().max(180).default(""),
   tags: z.array(tagName).max(30),
   added: z.number().int(),
   links: z
@@ -155,14 +156,20 @@ export function toggleTagText(text: string, name: string) {
  * Tag names are excluded: only `.tag` terms match tags.
  * Links (names and URLs) are excluded so path segments like IMDb `/title/`
  * never match ordinary text queries.
+ * Recommended names are stored as `r:<name>` tokens so `r:david` matches.
  */
 export function searchText(item: Item) {
+  const recommended = (item.recommended ?? "")
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((name) => "r:" + name);
   return [
     item.title,
     item.author,
     item.description,
     item.date ?? "",
     new Date(item.added).toJSON()?.slice(0, 10) ?? "",
+    ...recommended,
   ]
     .join(" ")
     .normalize("NFD")

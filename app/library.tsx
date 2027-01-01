@@ -1036,6 +1036,11 @@ export default function Library({ share }: { share?: string }) {
                 </div>
                 <p className="desc">{detail.description}</p>
                 {detail.date && <p className="itemDate">{detail.date}</p>}
+                {detail.recommended && (
+                  <p className="itemRecommended">
+                    Recommended by {detail.recommended}
+                  </p>
+                )}
                 <h3>
                   Links <small>{detail.links.length}</small>
                 </h3>

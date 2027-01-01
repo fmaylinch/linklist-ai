@@ -23,6 +23,7 @@ test("guest library, motion, filtering, custom tags and offline reload", async (
   await expect(page.getByRole("dialog")).toContainText("Spotify");
   await expect(page.getByRole("button", { name: /favorite/i })).toHaveCount(0);
   await expect(page.getByRole("meter")).toHaveCount(0);
+  await expect(page.locator(".itemRecommended")).toHaveCount(0);
   await page.waitForTimeout(600);
   await page.screenshot({ path: "test-results/detail.png" });
   await page.getByRole("button", { name: "Back to items" }).click();
@@ -666,16 +667,27 @@ test("private accounts, edits, conflict handling and revocable public links", as
   await page.getByText("Save item", { exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("valid date");
   await page.getByLabel("Date", { exact: true }).fill("1999-02-18");
+  await page.getByLabel("Recommended by").fill("Zelda Quinn");
   await page.getByText("Save item", { exact: true }).click();
   await expect(page.locator("article")).toHaveCount(1);
   await expect(page.locator("article")).not.toContainText("1999");
+  await expect(page.locator("article")).not.toContainText("Zelda");
   await page.getByRole("button", { name: "List view" }).click();
   await expect(page.locator("article")).not.toContainText("1999");
+  await expect(page.locator("article")).not.toContainText("Zelda");
+  await page.getByPlaceholder("e.g. word or .tag").fill("r:zelda");
+  await expect(page.locator("article")).toHaveCount(1);
+  await page.getByPlaceholder("e.g. word or .tag").fill("r:nobody");
+  await expect(page.locator("article")).toHaveCount(0);
+  await page.getByRole("button", { name: "Clear filter", exact: true }).click();
   await page.getByRole("button", { name: "Album", exact: true }).click();
   await expect(page.getByRole("dialog")).toContainText("Album");
   await expect(page.locator(".hero .itemDate")).toHaveCount(0);
   await expect(page.locator(".body .itemDate")).toHaveText("1999-02-18");
   await expect(page.locator(".body .desc + .itemDate")).toHaveText("1999-02-18");
+  await expect(page.locator(".body .itemRecommended")).toHaveText(
+    "Recommended by Zelda Quinn",
+  );
   await page.getByRole("button", { name: "Edit item" }).click();
   const fields = page.getByRole("dialog").locator("label");
   await expect(fields.filter({ hasText: "Description" })).toBeVisible();
@@ -684,12 +696,14 @@ test("private accounts, edits, conflict handling and revocable public links", as
       els.map((el) => el.childNodes[0]?.textContent?.trim()),
     ),
   ).toEqual(
-    expect.arrayContaining(["Description", "Date"]),
+    expect.arrayContaining(["Description", "Date", "Recommended by"]),
   );
   const labels = await fields.evaluateAll((els) =>
     els.map((el) => el.childNodes[0]?.textContent?.trim()),
   );
   expect(labels.indexOf("Date")).toBe(labels.indexOf("Description") + 1);
+  expect(labels.indexOf("Recommended by")).toBe(labels.indexOf("Date") + 1);
+  await expect(page.getByLabel("Recommended by")).toHaveValue("Zelda Quinn");
   await page.route("**/api/import", (route) =>
     route.fulfill({
       json: {
