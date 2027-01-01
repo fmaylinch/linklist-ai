@@ -621,13 +621,17 @@ kbd {
   margin-inline: auto;
 }
 .rows .face {
-  aspect-ratio: 2 / 3;
+  aspect-ratio: 3 / 2;
   color: white;
   background: #20212f;
   align-items: flex-end;
 }
 .rows .cover {
   width: 100%;
+}
+.rows .cover img {
+  object-fit: cover;
+  object-position: center 8%;
 }
 .rows .copy {
   padding: 18px 16px 16px;
@@ -1096,7 +1100,7 @@ body:not(:has(.detail)) [data-moving="true"] .face,
     border-radius: 0;
   }
   .rows .face {
-    aspect-ratio: 2 / 3;
+    aspect-ratio: 3 / 2;
     border-radius: 16px;
   }
   .rows .copy {
