@@ -3,7 +3,11 @@ import assert from "node:assert/strict";
 import { extract, finalizeImport, scrape } from "../lib/import.ts";
 import { itemDate, librarySchema, match, shared } from "../lib/model.ts";
 import { sample } from "../lib/demo.ts";
-import { largerPoster, preferPoster } from "../lib/importers/common.ts";
+import {
+  largerPoster,
+  preferPoster,
+  stripLeadingThe,
+} from "../lib/importers/common.ts";
 
 const fa = "https://m.filmaffinity.com/uk/film119235.html";
 const lb = "https://letterboxd.com/film/wildwood-2026/";
@@ -95,6 +99,56 @@ test("finalizeImport keeps type tags and only library-matching genres", () => {
   assert.equal("genres" in finalizeImport(film, ["animation"]), false);
   assert.deepEqual(finalizeImport(film, []).tags, ["film"]);
   assert.deepEqual(finalizeImport(film, ["sci-fi"]).tags, ["film", "sci-fi"]);
+});
+
+test("stripLeadingThe drops only a leading The when more text follows", () => {
+  assert.equal(
+    stripLeadingThe("The Inventor: Out for Blood"),
+    "Inventor: Out for Blood",
+  );
+  assert.equal(stripLeadingThe("the matrix"), "matrix");
+  assert.equal(stripLeadingThe("THE Godfather"), "Godfather");
+  assert.equal(stripLeadingThe("Theatre"), "Theatre");
+  assert.equal(stripLeadingThe("The"), "The");
+  assert.equal(stripLeadingThe("Not The End"), "Not The End");
+});
+
+test("importers strip a leading The from titles", async () => {
+  const generic = extract(
+    '<meta property="og:title" content="The Example Domain">',
+    "https://example.org",
+  );
+  assert.equal(generic.title, "Example Domain");
+  const letter = extract(
+    `<h1 class="primaryname">The Wildwood</h1>
+  <span class="releasedate">2026</span>`,
+    lb,
+  );
+  assert.equal(letter.title, "Wildwood");
+  const affinity = await scrape(fa, async (url) => ({
+    url: url.href,
+    body: `<div itemscope itemtype="http://schema.org/Movie">
+    <h1><span itemprop="name">The Wildwood</span></h1>
+    <span itemprop="director"><a><span itemprop="name">Travis Knight</span></a></span>
+    <dd itemprop="description">Full synopsis.</dd>
+    </div>`,
+  }));
+  assert.equal(affinity.title, "Wildwood");
+  const film = await scrape(imdb, async (url, _, json) => ({
+    url: url.href,
+    body: json
+      ? JSON.stringify({
+          meta: {
+            imdb_id: "tt2056785",
+            name: "The Wildwood",
+            director: ["Travis Knight"],
+            poster: "https://images.metahub.space/poster/small/tt2056785/img",
+            description: "Synopsis.",
+          },
+        })
+      : "<title>Robot check</title>",
+  }));
+  assert.equal(film.title, "Wildwood");
 });
 
 test("preferPoster and largerPoster pick portrait artwork", () => {

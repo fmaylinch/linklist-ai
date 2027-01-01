@@ -261,6 +261,33 @@ test("tag chip row scrolls sideways and hides with the header", async ({
   await expect(bar).not.toBeInViewport();
 });
 
+test("shuffle keeps a random order and item dates sit under the description", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByText("Explore demo").click();
+  await page.getByRole("button", { name: "Sort items" }).click();
+  await expect(page.getByRole("option", { name: "Shuffle" })).toBeVisible();
+  await page.getByRole("option", { name: "Shuffle" }).click();
+  await expect(page.getByRole("button", { name: "Sort items" })).toHaveText(
+    "Shuffle",
+  );
+  const titles = () =>
+    page.locator("article h2").evaluateAll((els) =>
+      els.map((el) => el.textContent?.trim()),
+    );
+  const shuffled = await titles();
+  expect(shuffled).toHaveLength(6);
+  await page.getByPlaceholder("e.g. word or .tag").fill(".film");
+  const films = await titles();
+  expect(films).toEqual(shuffled.filter((title) => films.includes(title)));
+  await page.getByRole("button", { name: "Clear filter" }).click();
+  expect(await titles()).toEqual(shuffled);
+  await page.getByRole("button", { name: "Dune: Part Two" }).click();
+  await expect(page.locator(".hero .itemDate")).toHaveCount(0);
+  await expect(page.locator(".body .desc + .itemDate")).toHaveText("2024-03-01");
+});
+
 test("single-column list cards are landscape heroes and open without a date line", async ({
   page,
 }) => {
@@ -305,6 +332,7 @@ test("single-column list cards are landscape heroes and open without a date line
       "50% 8%",
     );
     await expect(page.locator(".hero time")).toHaveCount(0);
+    await expect(page.locator(".hero .itemDate")).toHaveCount(0);
     await expect(page.getByRole("dialog")).toContainText("Softcult");
     await expect(page.locator("[data-moving]")).toHaveCount(0);
     await back.click();
@@ -509,8 +537,23 @@ test("private accounts, edits, conflict handling and revocable public links", as
   await expect(page.locator("article")).not.toContainText("1999");
   await page.getByRole("button", { name: "Album", exact: true }).click();
   await expect(page.getByRole("dialog")).toContainText("Album");
-  await expect(page.getByRole("dialog").locator("time")).toHaveCount(0);
+  await expect(page.locator(".hero .itemDate")).toHaveCount(0);
+  await expect(page.locator(".body .itemDate")).toHaveText("1999-02-18");
+  await expect(page.locator(".body .desc + .itemDate")).toHaveText("1999-02-18");
   await page.getByRole("button", { name: "Edit item" }).click();
+  const fields = page.getByRole("dialog").locator("label");
+  await expect(fields.filter({ hasText: "Description" })).toBeVisible();
+  expect(
+    await fields.evaluateAll((els) =>
+      els.map((el) => el.childNodes[0]?.textContent?.trim()),
+    ),
+  ).toEqual(
+    expect.arrayContaining(["Description", "Date"]),
+  );
+  const labels = await fields.evaluateAll((els) =>
+    els.map((el) => el.childNodes[0]?.textContent?.trim()),
+  );
+  expect(labels.indexOf("Date")).toBe(labels.indexOf("Description") + 1);
   await page.route("**/api/import", (route) =>
     route.fulfill({
       json: {

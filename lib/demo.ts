@@ -60,6 +60,7 @@ export function sample(): Library {
       image: "/covers/" + idx + ".webp",
       links: [{ name, url }],
       added: Date.UTC(2025, 9, 20 - idx),
+      ...(idx === 1 ? { date: "2024-03-01" } : {}),
     }),
   );
   items[3].links.push(

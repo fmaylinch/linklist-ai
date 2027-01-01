@@ -839,15 +839,6 @@ export function ItemForm({
             />
           </label>
           <label>
-            Date
-            <input
-              placeholder="YYYY, YYYY-MM or YYYY-MM-DD"
-              maxLength={10}
-              value={draft.date ?? ""}
-              onChange={(e) => patch({ date: e.target.value || undefined })}
-            />
-          </label>
-          <label>
             Tags
             <input
               value={tagText}
@@ -893,6 +884,15 @@ export function ItemForm({
               rows={3}
               maxLength={4000}
               onChange={(e) => patch({ description: e.target.value })}
+            />
+          </label>
+          <label>
+            Date
+            <input
+              placeholder="YYYY, YYYY-MM or YYYY-MM-DD"
+              maxLength={10}
+              value={draft.date ?? ""}
+              onChange={(e) => patch({ date: e.target.value || undefined })}
             />
           </label>
           {draft.links.slice(1).map((l, i) => (
