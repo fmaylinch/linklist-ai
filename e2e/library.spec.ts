@@ -419,7 +419,7 @@ test("cancel and confirm tag deletion on mobile, keeping items and cleaning up f
   const menu = page.getByRole("button", { name: "Open menu" });
   const input = page.getByPlaceholder("e.g. word or .tag");
   await menu.click();
-  await page.getByText("Movie night", { exact: true }).click();
+  await page.getByRole("button", { name: "Movie night", exact: true }).click();
   await expect(input).toHaveValue(".film");
   await menu.click();
   await page.getByRole("button", { name: "Edit film", exact: true }).click();
@@ -438,7 +438,12 @@ test("cancel and confirm tag deletion on mobile, keeping items and cleaning up f
   await expect(page.locator("article")).toHaveCount(6);
   await page.reload();
   await menu.click();
-  await expect(page.getByText("Movie night", { exact: true })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Movie night", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Saved filter Movie night" }),
+  ).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Edit film", exact: true }),
   ).toHaveCount(0);
