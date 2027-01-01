@@ -85,12 +85,46 @@ test("or keyword and tag-chip long-press build OR groups", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "Tag filter music" }),
   ).toBeVisible();
+  expect(
+    await page
+      .getByRole("toolbar", { name: "Tag filters" })
+      .getByRole("button")
+      .evaluateAll((els) => els.map((el) => el.getAttribute("aria-label"))),
+  ).toEqual([
+    "Tag filter music",
+    "Tag filter film",
+    "Tag filter books",
+    "Tag filter design",
+    "Tag filter cd",
+    "Tag filter sci-fi",
+    "Tag filter creativity",
+    "Tag filter vinyl",
+    "Tag filter drama",
+    "Tag filter web",
+  ]);
   await input.fill(".film or .music");
   await expect(page.locator("article")).toHaveCount(4);
   await input.fill("Orwell");
   await expect(page.locator("article")).toHaveCount(0);
   await input.fill(".film");
   await expect(page.locator("article")).toHaveCount(2);
+  expect(
+    await page
+      .getByRole("toolbar", { name: "Tag filters" })
+      .getByRole("button")
+      .evaluateAll((els) => els.map((el) => el.getAttribute("aria-label"))),
+  ).toEqual([
+    "Tag filter music",
+    "Tag filter film",
+    "Tag filter books",
+    "Tag filter design",
+    "Tag filter cd",
+    "Tag filter sci-fi",
+    "Tag filter creativity",
+    "Tag filter vinyl",
+    "Tag filter drama",
+    "Tag filter web",
+  ]);
   const music = page.getByRole("button", { name: "Tag filter music" });
   await expect(music).toBeVisible();
   await expect(music).toHaveClass(/dim/);
@@ -107,6 +141,9 @@ test("or keyword and tag-chip long-press build OR groups", async ({ page }) => {
     /on/,
   );
   await expect(page.getByRole("button", { name: "Tag filter film" })).toHaveClass(
+    /on/,
+  );
+  await expect(page.getByRole("button", { name: "Tag filter film" })).not.toHaveClass(
     /alt/,
   );
   await page.getByRole("button", { name: "Tag filter film" }).click();

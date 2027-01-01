@@ -9,7 +9,7 @@ import {
   orQueryTag,
   parseQuery,
   parseTags,
-  queryTagTone,
+  queryHasTag,
   searchText,
   shared,
   toggleQueryTag,
@@ -233,8 +233,10 @@ test("standalone or is the OR operator; or inside words is not", () => {
   assert.equal(orQueryTag(".film", "tv"), ".film | .tv");
   assert.equal(orQueryTag(".film | .tv", "tv"), ".film");
   assert.equal(orQueryTag(".film or .tv", "tv"), ".film");
-  assert.equal(queryTagTone(".film | .tv", "film"), "other");
-  assert.equal(queryTagTone(".film | .tv", "tv"), "last");
+  assert.equal(queryHasTag(".film | .animation .music | .tv", "film"), true);
+  assert.equal(queryHasTag(".film | .animation .music | .tv", "music"), true);
+  assert.equal(queryHasTag(".film | .animation .music | .tv", "tv"), true);
+  assert.equal(queryHasTag(".film | .animation .music | .tv", "cd"), false);
 });
 test("OR groups match any alternative; public shares reject words and empty queries", () => {
   const lib = sample();

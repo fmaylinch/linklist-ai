@@ -32,7 +32,6 @@ import {
   orQueryTag,
   parseQuery,
   queryHasTag,
-  queryTagTone,
   toggleQueryTag,
   updateTagQuery,
   type Item,
@@ -263,8 +262,11 @@ export default function Library({ share }: { share?: string }) {
     if (result.suppressClick) chipHeld.current = true;
   }
   function chipClass(name: string, extra = "") {
-    const tone = queryTagTone(query, name);
-    return [extra, tone === "last" ? "on" : "", tone === "other" ? "alt" : "", chipArmed === name ? "armed" : ""]
+    return [
+      extra,
+      queryHasTag(query, name) ? "on" : "",
+      chipArmed === name ? "armed" : "",
+    ]
       .filter(Boolean)
       .join(" ");
   }
@@ -610,7 +612,8 @@ export default function Library({ share }: { share?: string }) {
                       key={t.name}
                       className={chipClass(
                         t.name,
-                        "tagChip" + (hits ? "" : " dim"),
+                        "tagChip" +
+                          (!hits && !queryHasTag(query, t.name) ? " dim" : ""),
                       )}
                       aria-label={"Tag filter " + t.name}
                       aria-pressed={queryHasTag(query, t.name)}

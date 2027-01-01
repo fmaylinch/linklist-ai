@@ -202,13 +202,6 @@ export function queryHasTag(query: string, name: string) {
   const tag = foldQuery(name);
   return parseQuery(query).some((group) => group.tags.includes(tag));
 }
-/** Last group uses the primary selected style; earlier OR groups use the alternate style. */
-export function queryTagTone(query: string, name: string) {
-  const tag = foldQuery(name);
-  const groups = parseQuery(query);
-  if (!groups.some((group) => group.tags.includes(tag))) return "";
-  return groups.at(-1)?.tags.includes(tag) ? "last" : "other";
-}
 /** Saved filters accept only `.tag` terms plus `|` or standalone `or`. */
 export function isTagQuery(query: string) {
   const groups = parseQuery(query);
