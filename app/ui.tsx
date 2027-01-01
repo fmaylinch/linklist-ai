@@ -146,13 +146,15 @@ export function Mark({
     </span>
   );
   return (
-    <span className="mark" style={{ color: tag.color }}>
+    <span className="mark" style={{ color: named ? undefined : tag.color }}>
       {tag.icon ? (
-        <TagIcon
-          name={tag.icon}
-          size={compact ? 17 : 18}
-          fallback={compact && !named ? label : undefined}
-        />
+        <span style={{ color: tag.color, display: "inline-flex" }}>
+          <TagIcon
+            name={tag.icon}
+            size={compact ? 17 : 18}
+            fallback={compact && !named ? label : undefined}
+          />
+        </span>
       ) : !compact ? (
         <i />
       ) : null}
