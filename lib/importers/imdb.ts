@@ -3,6 +3,7 @@ import {
   firstDate,
   largerPoster,
   preferPoster,
+  stripLeadingThe,
   tagsOf,
   type Metadata,
 } from "./common.ts";
@@ -41,7 +42,8 @@ export async function enrichIMDb(
         original?.date ?? firstDate(meta.released, meta.year, meta.releaseInfo);
       const cinemetaPoster = largerPoster(meta.poster);
       return {
-        title: original?.title || display(meta.name).slice(0, 256),
+        title:
+          original?.title || stripLeadingThe(display(meta.name).slice(0, 256)),
         author: original?.author || display(meta.director).slice(0, 180),
         image:
           preferPoster(original?.image || "", cinemetaPoster) ||

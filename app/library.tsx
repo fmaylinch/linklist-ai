@@ -31,8 +31,10 @@ import {
   chipRowMode,
   match,
   orQueryTag,
+  orderByIds,
   parseQuery,
   queryHasTag,
+  shuffleItems,
   sortItemTags,
   toggleQueryTag,
   updateTagQuery,
@@ -69,7 +71,9 @@ export default function Library({ share }: { share?: string }) {
   const [panel, show] = useState<Panel>(),
     [drawer, menu] = useState(false),
     [grid, tiles] = useState(true),
-    [sort, order] = useState("Recently added");
+    [sort, order] = useState("Recently added"),
+    [sortOpen, setSortOpen] = useState(false),
+    [shuffleIds, setShuffleIds] = useState<string[]>([]);
   const [theme, paint] = useState("system"),
     [error, fail] = useState("");
   const [demo, setDemo] = useState(false);
@@ -112,7 +116,10 @@ export default function Library({ share }: { share?: string }) {
   useEffect(() => {
     chooseTheme(localStorage.getItem("theme") || "system");
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") menu(false);
+      if (e.key === "Escape") {
+        menu(false);
+        setSortOpen(false);
+      }
       if (
         e.key === "/" &&
         !panel &&
@@ -126,6 +133,14 @@ export default function Library({ share }: { share?: string }) {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [panel, detail]);
+  useEffect(() => {
+    if (!sortOpen) return;
+    const close = (e: PointerEvent) => {
+      if (!(e.target as HTMLElement).closest(".sortMenu")) setSortOpen(false);
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [sortOpen]);
   function transition(item?: Item) {
     const change = () => flushSync(() => view(item));
     const card = document.getElementById("card-" + (item ?? detail)?.id);
@@ -179,14 +194,23 @@ export default function Library({ share }: { share?: string }) {
     i.tags.forEach((t) => counts.set(t, (counts.get(t) || 0) + 1)),
   );
   const active = lib.filters.find((f) => f.id === selected);
-  const results = lib.items.filter((item) => match(item, query));
-  results.sort((a, b) =>
-    sort === "Title"
-      ? a.title.localeCompare(b.title)
-      : sort === "Newest date"
-        ? (b.date ?? "").localeCompare(a.date ?? "")
-        : b.added - a.added,
-  );
+  const matched = lib.items.filter((item) => match(item, query));
+  const results =
+    sort === "Shuffle"
+      ? orderByIds(matched, shuffleIds)
+      : matched.sort((a, b) =>
+          sort === "Title"
+            ? a.title.localeCompare(b.title)
+            : sort === "Newest date"
+              ? (b.date ?? "").localeCompare(a.date ?? "")
+              : b.added - a.added,
+        );
+  function chooseSort(value: string) {
+    if (value === "Shuffle")
+      setShuffleIds(shuffleItems(matched).map((item) => item.id));
+    order(value);
+    setSortOpen(false);
+  }
   const filtered = parseQuery(query).length > 0;
   const row = chipRowMode({
     share: !!share,
@@ -766,19 +790,37 @@ export default function Library({ share }: { share?: string }) {
             </div>
           )}
           <div className="toolbar">
-            <label className="row">
-              {sort}
-              <ChevronDown size={17} />
-              <select
+            <div className="sortMenu">
+              <button
+                type="button"
+                className="row"
                 aria-label="Sort items"
-                value={sort}
-                onChange={(e) => order(e.target.value)}
+                aria-haspopup="listbox"
+                aria-expanded={sortOpen}
+                onClick={() => setSortOpen((open) => !open)}
               >
-                {["Recently added", "Newest date", "Title"].map((v) => (
-                  <option key={v}>{v}</option>
-                ))}
-              </select>
-            </label>
+                {sort}
+                <ChevronDown size={17} />
+              </button>
+              {sortOpen && (
+                <ul role="listbox" aria-label="Sort items">
+                  {["Recently added", "Newest date", "Title", "Shuffle"].map(
+                    (value) => (
+                      <li key={value}>
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected={sort === value}
+                          onClick={() => chooseSort(value)}
+                        >
+                          {value}
+                        </button>
+                      </li>
+                    ),
+                  )}
+                </ul>
+              )}
+            </div>
             <div className="row">
               <button
                 aria-label="Grid view"
@@ -936,6 +978,7 @@ export default function Library({ share }: { share?: string }) {
                   )}
                 </div>
                 <p className="desc">{detail.description}</p>
+                {detail.date && <p className="itemDate">{detail.date}</p>}
                 <h3>
                   Links <small>{detail.links.length}</small>
                 </h3>

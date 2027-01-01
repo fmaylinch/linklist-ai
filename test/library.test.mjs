@@ -12,8 +12,10 @@ import {
   orQueryTag,
   parseQuery,
   applyOrder,
+  orderByIds,
   parseTags,
   queryHasTag,
+  shuffleItems,
   searchText,
   sortItemTags,
   shared,
@@ -369,4 +371,26 @@ test("applyOrder ignores unknown keys and keeps omitted items last", () => {
     "film",
     "cd",
   ]);
+});
+test("shuffleItems is Fisher-Yates and orderByIds keeps that order while filtering", () => {
+  const items = ["a", "b", "c", "d"];
+  const rolls = [0.9, 0.1, 0.5];
+  let i = 0;
+  assert.deepEqual(
+    shuffleItems(items, () => rolls[i++]),
+    ["c", "b", "a", "d"],
+  );
+  assert.deepEqual(items, ["a", "b", "c", "d"]);
+  const shuffled = [
+    { id: "2" },
+    { id: "4" },
+    { id: "1" },
+    { id: "3" },
+  ];
+  assert.deepEqual(
+    orderByIds([{ id: "1" }, { id: "3" }, { id: "2" }], shuffled.map((item) => item.id)).map(
+      (item) => item.id,
+    ),
+    ["2", "1", "3"],
+  );
 });

@@ -9,6 +9,10 @@ export type Metadata = Pick<
   genres?: string[];
 };
 
+/** Drop a leading "The " from imported titles; leave "The" alone. */
+export function stripLeadingThe(title: string) {
+  return title.replace(/^the\s+(?=\S)/i, "");
+}
 export function display(v: unknown): string {
   if (Array.isArray(v)) return v.map(display).filter(Boolean).join(", ");
   if (v && typeof v === "object")

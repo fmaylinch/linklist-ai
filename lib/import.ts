@@ -4,6 +4,7 @@ import {
   firstDate,
   imageUrl,
   preferPoster,
+  stripLeadingThe,
   tagsOf,
   type Metadata,
 } from "./importers/common.ts";
@@ -148,9 +149,12 @@ export function extract(html: string, url: string) {
     ...(genres.length ? { genres } : {}),
   };
 
-  if (affinity) return filmAffinity($, page, data);
-  if (letter) return letterboxd($, data);
-  return data;
+  const metaData = affinity
+    ? filmAffinity($, page, data)
+    : letter
+      ? letterboxd($, data)
+      : data;
+  return { ...metaData, title: stripLeadingThe(metaData.title) };
 }
 
 export { finalizeImport } from "./importers/common.ts";

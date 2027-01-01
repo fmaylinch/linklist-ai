@@ -371,6 +371,22 @@ export function applyOrder<T>(
   for (const item of items) if (!seen.has(id(item))) next.push(item);
   return next;
 }
+/** Fisher-Yates shuffle. Does not mutate the input. */
+export function shuffleItems<T>(items: T[], random = Math.random) {
+  const next = [...items];
+  for (let i = next.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [next[i], next[j]] = [next[j], next[i]];
+  }
+  return next;
+}
+/** Keep a previous shuffle order; unknown ids stay last in their current order. */
+export function orderByIds<T extends { id: string }>(items: T[], ids: string[]) {
+  const rank = new Map(ids.map((id, index) => [id, index]));
+  return [...items].sort(
+    (a, b) => (rank.get(a.id) ?? ids.length) - (rank.get(b.id) ?? ids.length),
+  );
+}
 /** Sort item tag names to match the library tag list. */
 export function sortItemTags(tags: string[], order: { name: string }[]) {
   const rank = new Map(order.map((tag, i) => [tag.name, i]));
