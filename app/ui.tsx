@@ -132,7 +132,16 @@ export function Mark({
   named?: boolean;
 }) {
   const label = (
-    <span style={{ color: compact ? tag.color : "var(--ink)" }}>
+    <span
+      style={{
+        color:
+          named && tag.icon
+            ? undefined
+            : compact
+              ? tag.color
+              : "var(--ink)",
+      }}
+    >
       {tag.name}
     </span>
   );
