@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS linklist_items (
   description TEXT NOT NULL DEFAULT '',
   image TEXT NOT NULL DEFAULT '',
   date TEXT,
+  recommended TEXT NOT NULL DEFAULT '',
   added BIGINT NOT NULL,
   links TEXT NOT NULL,
   tag_ids TEXT NOT NULL DEFAULT '[]',
@@ -93,6 +94,7 @@ CREATE TABLE IF NOT EXISTS linklist_items (
   description TEXT NOT NULL DEFAULT '',
   image TEXT NOT NULL DEFAULT '',
   date TEXT,
+  recommended TEXT NOT NULL DEFAULT '',
   added BIGINT NOT NULL,
   links JSONB NOT NULL,
   tag_ids TEXT[] NOT NULL DEFAULT '{}'::text[],
@@ -110,6 +112,7 @@ ${tables}
 /** Widen columns created by older deploys; safe when already BIGINT / empty. */
 export const postgresMigrate = `
 ALTER TABLE linklist_items ALTER COLUMN added TYPE BIGINT;
+ALTER TABLE linklist_items ADD COLUMN IF NOT EXISTS recommended TEXT NOT NULL DEFAULT '';
 ALTER TABLE linklist_tags ADD COLUMN IF NOT EXISTS position integer;
 ALTER TABLE linklist_filters ADD COLUMN IF NOT EXISTS position integer;
 ALTER TABLE linklist_filters ADD COLUMN IF NOT EXISTS icon text;
@@ -165,6 +168,7 @@ export function migrateSqlite(local: DatabaseSync) {
     add(table, "position", "integer");
   add("linklist_filters", "icon", "text");
   add("linklist_filters", "color", "text");
+  add("linklist_items", "recommended", "TEXT NOT NULL DEFAULT ''");
   local.exec(`
     UPDATE linklist_tags
     SET position = (
@@ -232,6 +236,7 @@ function itemRow(row: Row, tags: string[]): Item {
     tags,
     added: Number(row.added),
     links: parseLinks(row.links),
+    recommended: String(row.recommended ?? ""),
   };
   if (row.date) item.date = String(row.date);
   return item;
@@ -304,7 +309,7 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
   async function read(owner: string): Promise<Library> {
     const items = (
       await db.run(
-        "SELECT id,title,author,description,image,date,added,links,tag_ids FROM linklist_items WHERE owner_id=$1 ORDER BY added DESC",
+        "SELECT id,title,author,description,image,date,recommended,added,links,tag_ids FROM linklist_items WHERE owner_id=$1 ORDER BY added DESC",
         [owner],
       )
     ).rows;
@@ -404,14 +409,15 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
         const search = searchText(item);
         await exec.run(
           `INSERT INTO linklist_items
-            (id,owner_id,title,author,description,image,date,added,links,tag_ids,search)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+            (id,owner_id,title,author,description,image,date,recommended,added,links,tag_ids,search)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
            ON CONFLICT(id) DO UPDATE SET
             title=excluded.title,
             author=excluded.author,
             description=excluded.description,
             image=excluded.image,
             date=excluded.date,
+            recommended=excluded.recommended,
             added=excluded.added,
             links=excluded.links,
             tag_ids=excluded.tag_ids,
@@ -425,6 +431,7 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
             item.description,
             item.image,
             item.date ?? null,
+            item.recommended ?? "",
             item.added,
             links,
             storedTags,
@@ -672,7 +679,7 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
     }
     const rows = (
       await db.run(
-        `SELECT id,title,author,description,image,date,added,links,tag_ids
+        `SELECT id,title,author,description,image,date,recommended,added,links,tag_ids
          FROM linklist_items
          WHERE owner_id=$1 AND (${orSql.join(" OR ")})
          ORDER BY added DESC`,

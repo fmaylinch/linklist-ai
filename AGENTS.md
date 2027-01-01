@@ -24,6 +24,7 @@ Use this recipe when Ferran asks to add a film or series. Anchor every source to
    - **author:** director names from `credits.crew` (`job` = `Director`) for films; `created_by` names for series. If TMDB has none, keep any existing or manual value. Max 180 characters.
    - **date:** full `release_date` (films) or `first_air_date` (series), `YYYY-MM-DD`. TMDB uses the main theatrical or first-air date, not a festival premiere.
    - **description:** short English synopsis, 1–2 sentences. Max 4000 characters.
+   - **recommended:** optional. Who recommended the item, names separated by spaces. Max 180 characters. Omit it or send `""` when unknown.
    - **image:** `https://image.tmdb.org/t/p/original{poster_path}` when `poster_path` is present; otherwise `""`.
    - **tags:** `film` or `tv`, plus genre tags that already exist in the library (for example `animation`). Match existing names. Never create a new tag. `PUT /api/items` will create a missing tag name, so only send tags already in `library.tags`.
 5. Build links in this order. Each link is `{ "name", "url" }`. An item needs 1–20 links.
@@ -42,6 +43,7 @@ Use this recipe when Ferran asks to add a film or series. Anchor every source to
      "description": "Short English synopsis.",
      "image": "https://image.tmdb.org/t/p/original/poster.jpg",
      "date": "2023-10-13",
+     "recommended": "",
      "tags": ["film"],
      "added": 1798706812988,
      "links": [
@@ -53,7 +55,7 @@ Use this recipe when Ferran asks to add a film or series. Anchor every source to
    }
    ```
    `id` is 1–64 characters. `added` is a millisecond timestamp. Reuse the existing item `id` and `added` when updating. A successful save returns `{ "ok": true }`.
-7. Verify every link returns HTTP 200. IMDb often blocks curl; that is OK. Then read the item back with `GET /api/library` and confirm title, author, date, image, tags, and links.
+7. Verify every link returns HTTP 200. IMDb often blocks curl; that is OK. Then read the item back with `GET /api/library` and confirm title, author, date, recommended, image, tags, and links.
 8. Never commit tokens or keys. Keep `$TOKEN` and `$TMDB_API_TOKEN` in the environment.
 
 `POST /api/import` remains a quick fallback for manual adds. It needs the same bearer token and `{ "url": "https://…" }`, and it returns metadata only; it does not save the item. The in-app importer is documented in the README.

@@ -21,6 +21,7 @@ const item = {
   description: "Studio album",
   image: "",
   date: "1999-02-18",
+  recommended: "David Max",
   tags: ["music", "cd"],
   // Past INT32_MAX — the value that failed in production under INTEGER.
   added: 1798706812988,
@@ -29,6 +30,64 @@ const item = {
     { name: "Spotify", url: "https://open.spotify.com/album/1" },
   ],
 };
+
+test("sqlite migrate adds recommended without rewriting existing items", () => {
+  const local = new DatabaseSync(":memory:");
+  local.exec(`
+    CREATE TABLE linklist_items (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      author TEXT NOT NULL DEFAULT '',
+      description TEXT NOT NULL DEFAULT '',
+      image TEXT NOT NULL DEFAULT '',
+      date TEXT,
+      added BIGINT NOT NULL,
+      links TEXT NOT NULL,
+      tag_ids TEXT NOT NULL DEFAULT '[]',
+      search TEXT NOT NULL DEFAULT ''
+    );
+    CREATE TABLE linklist_tags (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      color TEXT,
+      icon TEXT,
+      UNIQUE (owner_id, name)
+    );
+    CREATE TABLE linklist_filters (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      query TEXT NOT NULL,
+      token TEXT UNIQUE
+    );
+  `);
+  local
+    .prepare(
+      "INSERT INTO linklist_items (id,owner_id,title,author,description,image,date,added,links,tag_ids,search) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+    )
+    .run(
+      "item-1",
+      "owner",
+      "Album",
+      "Artist",
+      "Studio album",
+      "",
+      "1999-02-18",
+      1798706812988,
+      "[]",
+      "[]",
+      "album",
+    );
+  migrateSqlite(local);
+  migrateSqlite(local);
+  const row = local
+    .prepare("SELECT title, recommended FROM linklist_items WHERE id=?")
+    .get("item-1");
+  assert.equal(row.title, "Album");
+  assert.equal(row.recommended, "");
+});
 
 test("rebuildSearch drops tag names from the search column and keeps item data", async () => {
   const h = sqliteHarness();
@@ -49,6 +108,8 @@ test("rebuildSearch drops tag names from the search column and keeps item data",
     assert.equal(row.date, item.date);
     assert.deepEqual(JSON.parse(row.tag_ids).length, 2);
     assert.equal(row.search, searchText(item));
+    assert.match(row.search, /\br:david\b/);
+    assert.match(row.search, /\br:max\b/);
     assert.doesNotMatch(row.search, /\bmusic\b|\bcd\b/);
     await h.db.rebuildSearch();
     assert.equal(
@@ -67,6 +128,12 @@ test("item added timestamps use BIGINT so millisecond values fit Postgres INTEGE
   assert.match(
     postgresMigrate,
     /ALTER TABLE linklist_items ALTER COLUMN added TYPE BIGINT/,
+  );
+  assert.match(postgresSchema, /\brecommended\s+TEXT NOT NULL DEFAULT ''/);
+  assert.match(sqliteSchema, /\brecommended\s+TEXT NOT NULL DEFAULT ''/);
+  assert.match(
+    postgresMigrate,
+    /ALTER TABLE linklist_items ADD COLUMN IF NOT EXISTS recommended TEXT NOT NULL DEFAULT ''/,
   );
   assert.doesNotMatch(
     postgresSchema.split("CREATE TABLE IF NOT EXISTS linklist_tags")[1],
@@ -201,6 +268,7 @@ function defineStoreTests(label, createHarness, options = {}) {
       assert.deepEqual(await h.rawLinks("item-1"), item.links);
       assert.equal(library.items[0].added, item.added);
       assert.equal(typeof library.items[0].added, "number");
+      assert.equal(library.items[0].recommended, "David Max");
       assert.match(searchText(item), /album/);
       assert.doesNotMatch(searchText(item), /spotify|example\.com|\bmusic\b|\bcd\b/);
     } finally {
