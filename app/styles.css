@@ -122,12 +122,6 @@ small {
 .hint.invalid {
   color: #e05662;
 }
-.sheet input[aria-invalid="true"] {
-  border-color: #e05662;
-}
-.sheet input[aria-invalid="true"]:focus-visible {
-  outline-color: #e05662;
-}
 .primary,
 .soft,
 .borderBtn,
@@ -929,6 +923,12 @@ textarea {
   background: var(--paper);
   min-width: 0;
   font-weight: 450;
+}
+.sheet input[aria-invalid="true"] {
+  border-color: #e05662;
+}
+.sheet input[aria-invalid="true"]:focus-visible {
+  outline-color: #e05662;
 }
 .sheet label input:not([type="checkbox"]),
 textarea {
