@@ -31,8 +31,21 @@ test("guest library, motion, filtering, custom tags and offline reload", async (
   await input.fill("vinyl");
   await expect(page.locator("article")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "No matching items" })).toBeVisible();
-  await expect(page.locator(".searchTips")).toContainText(".tv .film");
-  await expect(page.locator(".searchTips")).toContainText("Long-press a tag chip");
+  await expect(page.locator(".searchTips li")).toHaveText([
+    "Space means and: .tv .film needs both tags.",
+    "Use or or | for alternatives: .film or .tv.",
+    "Long-press a tag chip to add it as an OR option.",
+    ".tag matches a tag. Plain words search any other field.",
+  ]);
+  await expect(page.locator(".searchTips")).toHaveCSS("text-align", "center");
+  await expect(page.locator(".searchTips code")).toHaveText([
+    ".tv .film",
+    "or",
+    "|",
+    ".film or .tv",
+    ".tag",
+  ]);
+  await page.screenshot({ path: "test-results/search-tips.png" });
   await input.fill(".vinyl");
   await expect(page.locator("article")).toHaveCount(1);
   await input.fill("Title");
@@ -54,16 +67,54 @@ test("guest library, motion, filtering, custom tags and offline reload", async (
   await page.getByRole("button", { name: "Save filter" }).click();
   const save = page.getByRole("dialog");
   await expect(save.getByText("Saved filters support tags only")).toBeVisible();
+  await expect(save.getByLabel("Filter")).toHaveAttribute("aria-invalid", "true");
+  await expect(save.getByLabel("Filter")).toHaveAttribute(
+    "aria-describedby",
+    "filter-query-hint",
+  );
+  await expect(save.locator("#filter-query-hint")).toHaveCSS(
+    "color",
+    "rgb(224, 86, 98)",
+  );
+  await expect(save.getByLabel("Filter")).toHaveCSS(
+    "border-top-color",
+    "rgb(224, 86, 98)",
+  );
   await expect(
     save.getByRole("button", { name: "Save filter", exact: true }),
   ).toBeDisabled();
+  await save.getByLabel("Filter").fill("");
+  await expect(save.getByLabel("Filter")).not.toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  await expect(save.locator("#filter-query-hint")).toHaveCSS(
+    "color",
+    "rgb(103, 101, 123)",
+  );
   await save.getByLabel("Filter").fill(".music .disc");
+  await expect(save.getByLabel("Filter")).not.toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  await expect(save.locator("#filter-query-hint")).toHaveCount(0);
   await save.getByLabel("Name", { exact: true }).fill("Discs");
   await save.getByRole("button", { name: "Save filter", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Discs", exact: true }),
   ).toBeVisible();
+  await page.getByRole("button", { name: "Manage filter" }).click();
+  const manage = page.getByRole("dialog");
+  await manage.getByLabel("Filter").fill(".film | .tv text");
+  await expect(manage.getByLabel("Filter")).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  await expect(
+    manage.getByRole("button", { name: "Save filter", exact: true }),
+  ).toBeDisabled();
+  await manage.getByRole("button", { name: "Close" }).click();
   await page.getByRole("button", { name: "Clear filter" }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: "dark" });
@@ -570,6 +621,15 @@ test("private accounts, edits, conflict handling and revocable public links", as
     .getByRole("button", { name: "Create account", exact: true })
     .click();
   await expect(page.getByText("Your library is empty")).toBeVisible();
+  await page.getByPlaceholder("e.g. word or .tag").fill("missing");
+  await expect(page.getByRole("heading", { name: "No matching items" })).toBeVisible();
+  await expect(page.locator(".searchTips li")).toHaveText([
+    "Space means and: .tv .film needs both tags.",
+    "Use or or | for alternatives: .film or .tv.",
+    ".tag matches a tag. Plain words search any other field.",
+  ]);
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page.getByText("Your library is empty")).toBeVisible();
   const original = await (await page.request.get("/api/library")).json();
   if (process.env.LIVE_IMPORT) {
     const result = await page.request.post("/api/import", {
@@ -757,10 +817,13 @@ test("private accounts, edits, conflict handling and revocable public links", as
     .fill("missing | .film");
   await expect(visitor.locator("article")).toHaveCount(0);
   await expect(visitor.getByRole("heading", { name: "No matching items" })).toBeVisible();
-  await expect(visitor.locator(".searchTips")).toContainText(".film or .tv");
-  await expect(visitor.locator(".searchTips")).toContainText(
-    "Long-press a tag chip",
-  );
+  await expect(visitor.locator(".searchTips li")).toHaveText([
+    "Space means and: .tv .film needs both tags.",
+    "Use or or | for alternatives: .film or .tv.",
+    "Long-press a tag chip to add it as an OR option.",
+    ".tag matches a tag. Plain words search any other field.",
+  ]);
+  await expect(visitor.locator(".searchTips")).toHaveCSS("text-align", "center");
   await expect(visitor.locator(".heading.desktop span")).toHaveText("0/1");
   await visitor.getByRole("button", { name: "Clear filter", exact: true }).click();
   await visitor.getByRole("button", { name: "Album", exact: true }).click();
