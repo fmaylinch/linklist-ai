@@ -2,10 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   changeTag,
+  chipRowMode,
   deleteTag,
+  filterSchema,
   librarySchema,
   isTagQuery,
   match,
+  normalizeSavedQuery,
   orQueryTag,
   parseQuery,
   applyOrder,
@@ -239,6 +242,68 @@ test("standalone or is the OR operator; or inside words is not", () => {
   assert.equal(queryHasTag(".film | .animation .music | .tv", "music"), true);
   assert.equal(queryHasTag(".film | .animation .music | .tv", "tv"), true);
   assert.equal(queryHasTag(".film | .animation .music | .tv", "cd"), false);
+});
+test("chip row shows saved filters when idle and tags otherwise", () => {
+  const filters = [
+    { id: "a", query: ".music .cd" },
+    { id: "b", query: ".film or .tv" },
+  ];
+  assert.equal(normalizeSavedQuery("  .Film   OR  .TV "), ".film | .tv");
+  assert.deepEqual(
+    chipRowMode({ focused: false, query: "", filters }),
+    { mode: "filters", activeId: undefined },
+  );
+  assert.deepEqual(
+    chipRowMode({ focused: false, query: ".film | .tv", filters }),
+    { mode: "filters", activeId: "b" },
+  );
+  assert.deepEqual(
+    chipRowMode({ focused: true, query: "", filters }),
+    { mode: "tags", activeId: undefined },
+  );
+  assert.deepEqual(
+    chipRowMode({ focused: false, query: "soft", filters }),
+    { mode: "tags", activeId: undefined },
+  );
+  assert.deepEqual(
+    chipRowMode({ focused: false, query: "", filters: [] }),
+    { mode: "tags", activeId: undefined },
+  );
+  assert.deepEqual(
+    chipRowMode({ share: true, focused: false, query: "", filters }),
+    { mode: "tags", activeId: undefined },
+  );
+});
+test("saved filters accept optional icon and color", () => {
+  const id = "ba5209d1-1b9b-4e88-a28b-2b55baf6c000";
+  assert.deepEqual(
+    filterSchema.parse({
+      id,
+      name: "Movie night",
+      query: ".film",
+      token: null,
+      icon: "Film",
+      color: "#ff786c",
+    }),
+    {
+      id,
+      name: "Movie night",
+      query: ".film",
+      token: null,
+      icon: "Film",
+      color: "#ff786c",
+    },
+  );
+  assert.equal(
+    filterSchema.safeParse({
+      id,
+      name: "Movie night",
+      query: ".film",
+      token: null,
+      icon: "not-an-icon",
+    }).success,
+    false,
+  );
 });
 test("OR groups match any alternative; public shares reject words and empty queries", () => {
   const lib = sample();

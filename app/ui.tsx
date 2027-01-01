@@ -125,27 +125,40 @@ export function Brand() {
 export function Mark({
   tag,
   compact = false,
+  named = false,
 }: {
   tag: Tag;
   compact?: boolean;
+  named?: boolean;
 }) {
   const label = (
-    <span style={{ color: compact ? tag.color : "var(--ink)" }}>
+    <span
+      style={{
+        color:
+          named && tag.icon
+            ? undefined
+            : compact
+              ? tag.color
+              : "var(--ink)",
+      }}
+    >
       {tag.name}
     </span>
   );
   return (
-    <span className="mark" style={{ color: tag.color }}>
+    <span className="mark" style={{ color: named ? undefined : tag.color }}>
       {tag.icon ? (
-        <TagIcon
-          name={tag.icon}
-          size={compact ? 17 : 18}
-          fallback={compact ? label : undefined}
-        />
+        <span style={{ color: tag.color, display: "inline-flex" }}>
+          <TagIcon
+            name={tag.icon}
+            size={compact ? 17 : 18}
+            fallback={compact && !named ? label : undefined}
+          />
+        </span>
       ) : !compact ? (
         <i />
       ) : null}
-      {(!tag.icon || !compact) && label}
+      {(!tag.icon || !compact || named) && label}
     </span>
   );
 }

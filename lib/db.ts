@@ -37,7 +37,9 @@ CREATE TABLE IF NOT EXISTS linklist_filters (
   name TEXT NOT NULL,
   query TEXT NOT NULL,
   token TEXT UNIQUE,
-  position INTEGER
+  position INTEGER,
+  icon TEXT,
+  color TEXT
 );
 CREATE INDEX IF NOT EXISTS linklist_filters_owner
   ON linklist_filters (owner_id);
@@ -110,6 +112,8 @@ export const postgresMigrate = `
 ALTER TABLE linklist_items ALTER COLUMN added TYPE BIGINT;
 ALTER TABLE linklist_tags ADD COLUMN IF NOT EXISTS position integer;
 ALTER TABLE linklist_filters ADD COLUMN IF NOT EXISTS position integer;
+ALTER TABLE linklist_filters ADD COLUMN IF NOT EXISTS icon text;
+ALTER TABLE linklist_filters ADD COLUMN IF NOT EXISTS color text;
 UPDATE linklist_tags AS target
 SET position = ranked.position
 FROM (
@@ -148,15 +152,19 @@ FROM (
 WHERE target.id = ranked.id AND target.position IS NULL;
 `;
 
-/** SQLite has no ADD COLUMN IF NOT EXISTS; add `position` only when missing. */
+/** SQLite has no ADD COLUMN IF NOT EXISTS; add missing columns only. */
 export function migrateSqlite(local: DatabaseSync) {
-  for (const table of ["linklist_tags", "linklist_filters"] as const) {
+  const add = (table: string, column: string, type: string) => {
     const columns = local.prepare(`PRAGMA table_info(${table})`).all() as {
       name: string;
     }[];
-    if (!columns.some((column) => column.name === "position"))
-      local.exec(`ALTER TABLE ${table} ADD COLUMN position integer`);
-  }
+    if (!columns.some((entry) => entry.name === column))
+      local.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+  };
+  for (const table of ["linklist_tags", "linklist_filters"] as const)
+    add(table, "position", "integer");
+  add("linklist_filters", "icon", "text");
+  add("linklist_filters", "color", "text");
   local.exec(`
     UPDATE linklist_tags
     SET position = (
@@ -308,7 +316,7 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
     ).rows;
     const filters = (
       await db.run(
-        "SELECT id,name,query,token FROM linklist_filters WHERE owner_id=$1 ORDER BY position, name",
+        "SELECT id,name,query,token,icon,color FROM linklist_filters WHERE owner_id=$1 ORDER BY position, name",
         [owner],
       )
     ).rows;
@@ -321,12 +329,17 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
         return itemRow(row, names);
       }),
       tags: tags.map(tagRow),
-      filters: filters.map((row) => ({
-        id: String(row.id),
-        name: String(row.name),
-        query: String(row.query),
-        token: row.token == null ? null : String(row.token),
-      })),
+      filters: filters.map((row) => {
+        const filter: Saved = {
+          id: String(row.id),
+          name: String(row.name),
+          query: String(row.query),
+          token: row.token == null ? null : String(row.token),
+        };
+        if (row.icon) filter.icon = String(row.icon);
+        if (row.color) filter.color = String(row.color);
+        return filter;
+      }),
     });
   }
 
@@ -574,12 +587,14 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
     ).rows[0];
     if (existing && String(existing.owner_id) !== owner) return false;
     await db.run(
-      `INSERT INTO linklist_filters (id,owner_id,name,query,token,position)
-       VALUES ($1,$2,$3,$4,$5,$6)
+      `INSERT INTO linklist_filters (id,owner_id,name,query,token,position,icon,color)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
        ON CONFLICT(id) DO UPDATE SET
          name=excluded.name,
          query=excluded.query,
-         token=excluded.token
+         token=excluded.token,
+         icon=excluded.icon,
+         color=excluded.color
        WHERE linklist_filters.owner_id=excluded.owner_id`,
       [
         filter.id,
@@ -588,6 +603,8 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
         filter.query,
         filter.token,
         await nextPosition(db, "linklist_filters", owner),
+        filter.icon ?? null,
+        filter.color ?? null,
       ],
     );
     return true;

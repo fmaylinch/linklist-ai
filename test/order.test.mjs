@@ -21,6 +21,14 @@ test("postgres migrate adds position without rewriting other columns", () => {
     postgresMigrate,
     /ALTER TABLE linklist_filters ADD COLUMN IF NOT EXISTS position integer/,
   );
+  assert.match(
+    postgresMigrate,
+    /ALTER TABLE linklist_filters ADD COLUMN IF NOT EXISTS icon text/,
+  );
+  assert.match(
+    postgresMigrate,
+    /ALTER TABLE linklist_filters ADD COLUMN IF NOT EXISTS color text/,
+  );
   assert.doesNotMatch(postgresMigrate, /DROP TABLE|DROP COLUMN/);
 });
 
@@ -92,6 +100,17 @@ test("sqlite migrate backfills tag and filter order from rowid", () => {
       ["Movie night", 0],
       ["Design picks", 1],
     ],
+  );
+  const columns = local
+    .prepare("PRAGMA table_info(linklist_filters)")
+    .all()
+    .map((row) => row.name);
+  assert.ok(columns.includes("icon"));
+  assert.ok(columns.includes("color"));
+  assert.equal(
+    local.prepare("SELECT icon, color FROM linklist_filters WHERE id=?").get("f1")
+      .icon,
+    null,
   );
 });
 
@@ -188,6 +207,14 @@ test(
         filters.map((row) => row.name),
         ["Movie night", "Design picks"],
       );
+      const painted = (
+        await pool.query(
+          "SELECT icon, color FROM linklist_filters WHERE name=$1",
+          ["Movie night"],
+        )
+      ).rows[0];
+      assert.equal(painted.icon, null);
+      assert.equal(painted.color, null);
     } finally {
       await pool.end();
     }

@@ -27,7 +27,7 @@ test("guest library, motion, filtering, custom tags and offline reload", async (
   await page.screenshot({ path: "test-results/detail.png" });
   await page.getByRole("button", { name: "Back to items" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  const input = page.getByPlaceholder("Filter by keyword, .tag, | or or");
+  const input = page.getByPlaceholder("e.g. word or .tag");
   await input.fill("Title");
   await expect(page.locator("article")).toHaveCount(0);
   await expect(
@@ -77,7 +77,9 @@ test("guest library, motion, filtering, custom tags and offline reload", async (
 test("or keyword and tag-chip long-press build OR groups", async ({ page }) => {
   await page.goto("/");
   await page.getByText("Explore demo").click();
-  const input = page.getByPlaceholder("Filter by keyword, .tag, | or or");
+  const input = page.getByPlaceholder("e.g. word or .tag");
+  await expect(page.getByRole("toolbar", { name: "Saved filters" })).toBeVisible();
+  await input.click();
   await expect(page.getByRole("toolbar", { name: "Tag filters" })).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Tag filter film" }),
@@ -150,6 +152,50 @@ test("or keyword and tag-chip long-press build OR groups", async ({ page }) => {
   await expect(input).toHaveValue(".film | .music .film");
 });
 
+test("saved filter chips sit under search until the input is focused", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByText("Explore demo").click();
+  const input = page.getByPlaceholder("e.g. word or .tag");
+  const filters = page.getByRole("toolbar", { name: "Saved filters" });
+  await expect(filters).toBeVisible();
+  await expect(page.getByRole("toolbar", { name: "Tag filters" })).toHaveCount(0);
+  expect(
+    await filters
+      .getByRole("button")
+      .evaluateAll((els) => els.map((el) => el.getAttribute("aria-label"))),
+  ).toEqual([
+    "Saved filter Shoegaze CDs",
+    "Saved filter Movie night",
+    "Saved filter Design picks",
+  ]);
+  await page.getByRole("button", { name: "Saved filter Movie night" }).click();
+  await expect(input).toHaveValue(".film");
+  await expect(
+    page.getByRole("button", { name: "Saved filter Movie night" }),
+  ).toHaveClass(/on/);
+  await expect(page.locator("article")).toHaveCount(2);
+  await page.getByRole("button", { name: "Saved filter Movie night" }).click();
+  await expect(input).toHaveValue("");
+  await expect(filters).toBeVisible();
+  await input.click();
+  await expect(page.getByRole("toolbar", { name: "Tag filters" })).toBeVisible();
+  await expect(page.getByRole("toolbar", { name: "Saved filters" })).toHaveCount(
+    0,
+  );
+  await input.fill(".design");
+  await input.blur();
+  await expect(filters).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Saved filter Design picks" }),
+  ).toHaveClass(/on/);
+  await input.click();
+  await input.fill("soft");
+  await input.blur();
+  await expect(page.getByRole("toolbar", { name: "Tag filters" })).toBeVisible();
+});
+
 test("sidebar handles reorder tags and keep the chip row in that order", async ({
   page,
 }) => {
@@ -166,6 +212,7 @@ test("sidebar handles reorder tags and keep the chip row in that order", async (
     steps: 12,
   });
   await page.mouse.up();
+  await page.getByPlaceholder("e.g. word or .tag").click();
   await expect(
     page.getByRole("toolbar", { name: "Tag filters" }).getByRole("button").first(),
   ).toHaveAttribute("aria-label", "Tag filter film");
@@ -179,6 +226,7 @@ test("tag chip row scrolls sideways and hides with the header", async ({
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await page.getByText("Explore demo").click();
+  await page.getByPlaceholder("e.g. word or .tag").click();
   const bar = page.getByRole("toolbar", { name: "Tag filters" });
   await expect(bar).toBeVisible();
   await expect(bar).toHaveCSS("overflow-x", "auto");
@@ -191,19 +239,19 @@ test("tag chip row scrolls sideways and hides with the header", async ({
   await page.mouse.move(box!.x + box!.width / 2 + 40, box!.y + box!.height / 2);
   await page.waitForTimeout(560);
   await page.mouse.up();
-  await expect(page.getByPlaceholder("Filter by keyword, .tag, | or or")).toHaveValue(
+  await expect(page.getByPlaceholder("e.g. word or .tag")).toHaveValue(
     "",
   );
-  await page.getByPlaceholder("Filter by keyword, .tag, | or or").fill(".film");
+  await page.getByPlaceholder("e.g. word or .tag").fill(".film");
   await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
   await page.mouse.down();
   await page.waitForTimeout(560);
-  await expect(page.getByPlaceholder("Filter by keyword, .tag, | or or")).toHaveValue(
+  await expect(page.getByPlaceholder("e.g. word or .tag")).toHaveValue(
     ".film | .music",
   );
   await page.mouse.move(box!.x + box!.width / 2 + 40, box!.y + box!.height / 2);
   await page.mouse.up();
-  await expect(page.getByPlaceholder("Filter by keyword, .tag, | or or")).toHaveValue(
+  await expect(page.getByPlaceholder("e.g. word or .tag")).toHaveValue(
     ".film | .music",
   );
   await page.getByRole("button", { name: "List view" }).click();
@@ -369,9 +417,9 @@ test("cancel and confirm tag deletion on mobile, keeping items and cleaning up f
   await page.goto("/");
   await page.getByText("Explore demo").click();
   const menu = page.getByRole("button", { name: "Open menu" });
-  const input = page.getByPlaceholder("Filter by keyword, .tag, | or or");
+  const input = page.getByPlaceholder("e.g. word or .tag");
   await menu.click();
-  await page.getByText("Movie night", { exact: true }).click();
+  await page.getByRole("button", { name: "Movie night", exact: true }).click();
   await expect(input).toHaveValue(".film");
   await menu.click();
   await page.getByRole("button", { name: "Edit film", exact: true }).click();
@@ -390,7 +438,12 @@ test("cancel and confirm tag deletion on mobile, keeping items and cleaning up f
   await expect(page.locator("article")).toHaveCount(6);
   await page.reload();
   await menu.click();
-  await expect(page.getByText("Movie night", { exact: true })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Movie night", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Saved filter Movie night" }),
+  ).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Edit film", exact: true }),
   ).toHaveCount(0);
@@ -491,10 +544,10 @@ test("private accounts, edits, conflict handling and revocable public links", as
   });
   expect(rewrite.ok()).toBe(true);
   await page
-    .getByPlaceholder("Filter by keyword, .tag, | or or")
+    .getByPlaceholder("e.g. word or .tag")
     .fill("1999-02 .music");
   await expect(page.locator("article")).toHaveCount(1);
-  await page.getByPlaceholder("Filter by keyword, .tag, | or or").fill(".music");
+  await page.getByPlaceholder("e.g. word or .tag").fill(".music");
   await page.getByRole("button", { name: "Save filter" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Name", { exact: true }).fill("Albums");
@@ -518,17 +571,52 @@ test("private accounts, edits, conflict handling and revocable public links", as
       })
     ).status(),
   ).toBe(400);
+  const filterId = randomUUID();
+  const painted = await page.request.put("/api/filters", {
+    data: {
+      id: filterId,
+      name: "Iconic",
+      query: ".music",
+      token: null,
+      icon: "Music",
+      color: "#a78bfa",
+    },
+  });
+  expect(painted.ok()).toBe(true);
+  expect(await painted.json()).toMatchObject({
+    id: filterId,
+    name: "Iconic",
+    query: ".music",
+    icon: "Music",
+    color: "#a78bfa",
+  });
+  const paintedLib = await (await page.request.get("/api/library")).json();
+  expect(paintedLib.library.filters).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        id: filterId,
+        icon: "Music",
+        color: "#a78bfa",
+      }),
+    ]),
+  );
   const url = await dialog.getByLabel("Public URL").inputValue();
   const visitor = await browser.newPage();
   await visitor.goto(url);
   await expect(visitor.locator("article")).toHaveCount(1);
+  await expect(
+    visitor.getByRole("toolbar", { name: "Tag filters" }),
+  ).toBeVisible();
+  await expect(
+    visitor.getByRole("toolbar", { name: "Saved filters" }),
+  ).toHaveCount(0);
   await visitor
-    .getByPlaceholder("Filter by keyword, .tag, | or or")
+    .getByPlaceholder("e.g. word or .tag")
     .fill("album | missing");
   await expect(visitor.locator("article")).toHaveCount(1);
   await expect(visitor.locator(".heading.desktop span")).toHaveText("1/1");
   await visitor
-    .getByPlaceholder("Filter by keyword, .tag, | or or")
+    .getByPlaceholder("e.g. word or .tag")
     .fill("missing | .film");
   await expect(visitor.locator("article")).toHaveCount(0);
   await expect(visitor.locator(".heading.desktop span")).toHaveText("0/1");
@@ -582,7 +670,7 @@ test("private accounts, edits, conflict handling and revocable public links", as
   await expect(dialog).toContainText("1 public link will stop working");
   await remove.click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByPlaceholder("Filter by keyword, .tag, | or or")).toHaveValue(
+  await expect(page.getByPlaceholder("e.g. word or .tag")).toHaveValue(
     "",
   );
   await visitor.goto(newURL);
@@ -592,7 +680,7 @@ test("private accounts, edits, conflict handling and revocable public links", as
   await page.reload();
   await expect(page.getByText("Album", { exact: true })).toBeVisible();
   await page
-    .getByPlaceholder("Filter by keyword, .tag, | or or")
+    .getByPlaceholder("e.g. word or .tag")
     .fill("1999-02-18 .rock");
   await expect(page.locator("article")).toHaveCount(1);
   await page.context().setOffline(false);

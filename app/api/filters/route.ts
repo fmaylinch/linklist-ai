@@ -7,12 +7,12 @@ export async function PUT(req: Request) {
   const user = await identity(req);
   if (!user) return error("Sign in again to save changes.", 401);
   const data = filterSchema.safeParse(await req.json().catch(() => null));
-  if (!data.success) return error("Check the filter name and query.");
+  if (!data.success) return error("Check the filter name, query, icon and color.");
   if (!isTagQuery(data.data.query))
     return error("Saved filters support tags only.", 400);
   if (!(await (await db()).store.upsertFilter(user.id, data.data)))
     return error("That filter belongs to another library.", 403);
-  return Response.json({ ok: true });
+  return Response.json(data.data);
 }
 
 export async function DELETE(req: Request) {
