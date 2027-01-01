@@ -888,8 +888,7 @@ export default function Library({ share }: { share?: string }) {
                   </button>
                   <ul className="searchTips">
                     <li>
-                      Spaces combine terms: <code>.tv .film</code> needs both
-                      tags.
+                      Space means and: <code>.tv .film</code> needs both tags.
                     </li>
                     <li>
                       Use <code>or</code> or <code>|</code> for alternatives:{" "}
@@ -899,9 +898,8 @@ export default function Library({ share }: { share?: string }) {
                       <li>Long-press a tag chip to add it as an OR option.</li>
                     )}
                     <li>
-                      <code>.tag</code> matches a tag. Plain words search title,
-                      author, description and dates, such as <code>2026</code> or{" "}
-                      <code>2026-10</code>.
+                      <code>.tag</code> matches a tag. Plain words search any
+                      other field.
                     </li>
                   </ul>
                 </>

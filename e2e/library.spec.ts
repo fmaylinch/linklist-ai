@@ -31,8 +31,21 @@ test("guest library, motion, filtering, custom tags and offline reload", async (
   await input.fill("vinyl");
   await expect(page.locator("article")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "No matching items" })).toBeVisible();
-  await expect(page.locator(".searchTips")).toContainText(".tv .film");
-  await expect(page.locator(".searchTips")).toContainText("Long-press a tag chip");
+  await expect(page.locator(".searchTips li")).toHaveText([
+    "Space means and: .tv .film needs both tags.",
+    "Use or or | for alternatives: .film or .tv.",
+    "Long-press a tag chip to add it as an OR option.",
+    ".tag matches a tag. Plain words search any other field.",
+  ]);
+  await expect(page.locator(".searchTips")).toHaveCSS("text-align", "center");
+  await expect(page.locator(".searchTips code")).toHaveText([
+    ".tv .film",
+    "or",
+    "|",
+    ".film or .tv",
+    ".tag",
+  ]);
+  await page.screenshot({ path: "test-results/search-tips.png" });
   await input.fill(".vinyl");
   await expect(page.locator("article")).toHaveCount(1);
   await input.fill("Title");
@@ -608,6 +621,15 @@ test("private accounts, edits, conflict handling and revocable public links", as
     .getByRole("button", { name: "Create account", exact: true })
     .click();
   await expect(page.getByText("Your library is empty")).toBeVisible();
+  await page.getByPlaceholder("e.g. word or .tag").fill("missing");
+  await expect(page.getByRole("heading", { name: "No matching items" })).toBeVisible();
+  await expect(page.locator(".searchTips li")).toHaveText([
+    "Space means and: .tv .film needs both tags.",
+    "Use or or | for alternatives: .film or .tv.",
+    ".tag matches a tag. Plain words search any other field.",
+  ]);
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page.getByText("Your library is empty")).toBeVisible();
   const original = await (await page.request.get("/api/library")).json();
   if (process.env.LIVE_IMPORT) {
     const result = await page.request.post("/api/import", {
@@ -795,10 +817,13 @@ test("private accounts, edits, conflict handling and revocable public links", as
     .fill("missing | .film");
   await expect(visitor.locator("article")).toHaveCount(0);
   await expect(visitor.getByRole("heading", { name: "No matching items" })).toBeVisible();
-  await expect(visitor.locator(".searchTips")).toContainText(".film or .tv");
-  await expect(visitor.locator(".searchTips")).toContainText(
-    "Long-press a tag chip",
-  );
+  await expect(visitor.locator(".searchTips li")).toHaveText([
+    "Space means and: .tv .film needs both tags.",
+    "Use or or | for alternatives: .film or .tv.",
+    "Long-press a tag chip to add it as an OR option.",
+    ".tag matches a tag. Plain words search any other field.",
+  ]);
+  await expect(visitor.locator(".searchTips")).toHaveCSS("text-align", "center");
   await expect(visitor.locator(".heading.desktop span")).toHaveText("0/1");
   await visitor.getByRole("button", { name: "Clear filter", exact: true }).click();
   await visitor.getByRole("button", { name: "Album", exact: true }).click();

@@ -779,11 +779,12 @@ html[data-view="list"] .cards .copy .chips {
 .searchTips {
   width: min(100%, 26rem);
   margin: -6px 0 0;
-  padding: 0 8px 0 1.15rem;
+  padding: 0 8px;
   color: var(--muted);
   font-size: 13px;
   line-height: 1.45;
-  text-align: left;
+  text-align: center;
+  list-style: none;
 }
 .searchTips li + li {
   margin-top: 0.35em;
