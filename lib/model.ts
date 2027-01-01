@@ -34,16 +34,18 @@ export const shortcuts = [
 // Older libraries also use Lucide aliases (Music, Podcast) and Vinyl.
 const validIcons = new Set([...names, ...shortcuts]);
 const tagName = z.string().regex(/^[\p{L}\p{M}\p{N}_+-]{1,48}$/u);
+const tagColor = z
+  .string()
+  .regex(/^#[0-9a-f]{6}$/i)
+  .optional();
+const tagIcon = z
+  .string()
+  .refine((name) => validIcons.has(name))
+  .optional();
 export const tagSchema = z.object({
   name: tagName,
-  color: z
-    .string()
-    .regex(/^#[0-9a-f]{6}$/i)
-    .optional(),
-  icon: z
-    .string()
-    .refine((name) => validIcons.has(name))
-    .optional(),
+  color: tagColor,
+  icon: tagIcon,
 });
 /** PUT /api/tags body: bare tag, optional previous name for rename. */
 export const tagWriteSchema = tagSchema.extend({
@@ -99,6 +101,8 @@ export const filterSchema = z
     name: z.string().trim().min(1).max(64),
     query: z.string().trim().min(1).max(512),
     token: z.uuid().nullable(),
+    icon: tagIcon,
+    color: tagColor,
     // Old clients and snapshots can still contain this restriction. Removing
     // it broadens the query, so the owner must explicitly share it again.
     favorites: z.boolean().optional(),
@@ -205,6 +209,41 @@ export function match(item: Item, query: string) {
   if (!groups.length) return true;
   const haystack = searchText(item);
   return groups.some((group) => matchGroup(item, group, haystack));
+}
+/** Compare saved-filter queries the same way matching folds case and `or`. */
+export function normalizeSavedQuery(query: string) {
+  return splitQueryGroups(query)
+    .map((part) => foldQuery(part).split(/\s+/).filter(Boolean).join(" "))
+    .filter(Boolean)
+    .join(" | ");
+}
+export function matchingSavedFilter<T extends { query: string }>(
+  query: string,
+  filters: T[],
+) {
+  const needle = normalizeSavedQuery(query);
+  if (!needle) return undefined;
+  return filters.find((filter) => normalizeSavedQuery(filter.query) === needle);
+}
+/** Filter chips when idle with an empty or saved query; otherwise tag chips. */
+export function chipRowMode({
+  share = false,
+  focused,
+  query,
+  filters,
+}: {
+  share?: boolean;
+  focused: boolean;
+  query: string;
+  filters: { id: string; query: string }[];
+}) {
+  if (share || !filters.length || focused)
+    return { mode: "tags" as const, activeId: undefined };
+  if (!normalizeSavedQuery(query))
+    return { mode: "filters" as const, activeId: undefined };
+  const match = matchingSavedFilter(query, filters);
+  if (match) return { mode: "filters" as const, activeId: match.id };
+  return { mode: "tags" as const, activeId: undefined };
 }
 export function queryHasTag(query: string, name: string) {
   const tag = foldQuery(name);

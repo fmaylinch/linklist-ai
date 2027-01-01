@@ -445,6 +445,19 @@ header .primary {
   gap: 14px;
   padding: 14px 0;
 }
+.chipRows {
+  position: relative;
+  min-height: 46px;
+}
+.chipRows .tagbarWrap {
+  transition: opacity 140ms ease;
+}
+.chipRows .tagbarWrap.away {
+  position: absolute;
+  inset: 0 0 auto;
+  opacity: 0;
+  pointer-events: none;
+}
 .tagbarWrap {
   position: relative;
 }
@@ -1253,6 +1266,9 @@ body:not(:has(.detail)) [data-moving="true"] .face,
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .chipRows .tagbarWrap {
+    transition: none;
+  }
   * {
     transition: none !important;
     animation-duration: 0s !important;

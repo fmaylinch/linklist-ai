@@ -125,9 +125,11 @@ export function Brand() {
 export function Mark({
   tag,
   compact = false,
+  named = false,
 }: {
   tag: Tag;
   compact?: boolean;
+  named?: boolean;
 }) {
   const label = (
     <span style={{ color: compact ? tag.color : "var(--ink)" }}>
@@ -140,12 +142,12 @@ export function Mark({
         <TagIcon
           name={tag.icon}
           size={compact ? 17 : 18}
-          fallback={compact ? label : undefined}
+          fallback={compact && !named ? label : undefined}
         />
       ) : !compact ? (
         <i />
       ) : null}
-      {(!tag.icon || !compact) && label}
+      {(!tag.icon || !compact || named) && label}
     </span>
   );
 }

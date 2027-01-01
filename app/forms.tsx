@@ -36,6 +36,41 @@ type Editor = {
 function Failure({ message }: { message: string }) {
   return message ? <p role="alert">{message}</p> : null;
 }
+function ColorPicker({
+  color,
+  paint,
+}: {
+  color?: string;
+  paint: (value?: string) => void;
+}) {
+  return (
+    <div className="row wrap">
+      <button type="button" className="soft" onClick={() => paint(undefined)}>
+        Default color
+      </button>
+      {["#b194ff", "#ff7b71", "#ffc05c", "#63de86", "#52caff", "#ff9cce"].map(
+        (c) => (
+          <button
+            type="button"
+            key={c}
+            aria-label={c}
+            className="swatch"
+            style={{ background: c }}
+            onClick={() => paint(c)}
+          >
+            {color === c && <Check size={16} />}
+          </button>
+        ),
+      )}
+      <input
+        aria-label="Custom color"
+        type="color"
+        value={color || "#9681ff"}
+        onChange={(e) => paint(e.target.value)}
+      />
+    </div>
+  );
+}
 export function Account({
   start = false,
   landing = false,
@@ -395,31 +430,7 @@ export function TagForm({
           />
         </span>
       </div>
-      <div className="row wrap">
-        <button type="button" className="soft" onClick={() => paint(undefined)}>
-          Default color
-        </button>
-        {["#b194ff", "#ff7b71", "#ffc05c", "#63de86", "#52caff", "#ff9cce"].map(
-          (c) => (
-            <button
-              type="button"
-              key={c}
-              aria-label={c}
-              className="swatch"
-              style={{ background: c }}
-              onClick={() => paint(c)}
-            >
-              {color === c && <Check size={16} />}
-            </button>
-          ),
-        )}
-        <input
-          aria-label="Custom color"
-          type="color"
-          value={color || "#9681ff"}
-          onChange={(e) => paint(e.target.value)}
-        />
-      </div>
+      <ColorPicker color={color} paint={paint} />
       <IconPicker icon={icon} pick={pick} />
       <Failure message={error} />
       <div className="row between wrap">
@@ -462,6 +473,8 @@ export function FilterForm({
   const [name, set] = useState(filter?.name || ""),
     [value, type] = useState(filter?.query ?? query),
     [token, publish] = useState(filter?.token ?? null),
+    [color, paint] = useState(filter?.color),
+    [icon, pick] = useState(filter?.icon),
     [error, fail] = useState(""),
     [copied, copy] = useState(false);
   const [current, update] = useState(filter);
@@ -481,6 +494,8 @@ export function FilterForm({
           name: name.trim(),
           query: value.trim(),
           token,
+          ...(icon ? { icon } : {}),
+          ...(color ? { color } : {}),
         };
         try {
           await api.upsertFilter(f);
@@ -518,6 +533,18 @@ export function FilterForm({
           Saved filters support tags only. Use .tag terms, | or or.
         </p>
       )}
+      <div className="row between">
+        <strong>Preview</strong>
+        <span className="pill">
+          <Mark
+            compact
+            named
+            tag={{ name: name.trim() || "Filter", color, icon }}
+          />
+        </span>
+      </div>
+      <ColorPicker color={color} paint={paint} />
+      <IconPicker icon={icon} pick={pick} />
       {guest ? (
         <button type="button" className="textBtn" onClick={login}>
           Sign in to share public filters

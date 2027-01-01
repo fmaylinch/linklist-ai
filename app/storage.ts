@@ -212,7 +212,9 @@ export function useLibrary(share?: string) {
         () => request("filters", "PUT", filter),
         (lib) => ({
           ...lib,
-          filters: [...lib.filters.filter((f) => f.id !== filter.id), filter],
+          filters: lib.filters.some((f) => f.id === filter.id)
+            ? lib.filters.map((f) => (f.id === filter.id ? filter : f))
+            : [...lib.filters, filter],
         }),
       ),
     deleteFilter: (id) =>

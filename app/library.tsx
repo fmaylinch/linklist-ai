@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { Welcome } from "./welcome";
 import {
+  chipRowMode,
   match,
   orQueryTag,
   parseQuery,
@@ -75,6 +76,7 @@ export default function Library({ share }: { share?: string }) {
   const [incoming, setIncoming] = useState("");
   const [lightbox, setLightbox] = useState(false);
   const [armed, setArmed] = useState("");
+  const [focused, setFocused] = useState(false);
   useEffect(() => {
     if (share || !state) return;
     setDemo(sessionStorage.getItem("demo") === "1");
@@ -186,6 +188,12 @@ export default function Library({ share }: { share?: string }) {
         : b.added - a.added,
   );
   const filtered = parseQuery(query).length > 0;
+  const row = chipRowMode({
+    share: !!share,
+    focused,
+    query,
+    filters: lib.filters,
+  });
   const heading = share
     ? filtered
       ? "Items"
@@ -198,7 +206,13 @@ export default function Library({ share }: { share?: string }) {
     select(f?.id || "");
     search(f?.query || "");
     menu(false);
+    input.current?.blur();
+    setFocused(false);
     window.scrollTo(0, 0);
+  }
+  function pickFilter(f: Saved) {
+    if (row.activeId === f.id) apply();
+    else apply(f);
   }
   function changeQuery(value: string) {
     search(value);
@@ -456,8 +470,20 @@ export default function Library({ share }: { share?: string }) {
                         <>
                           {handle}
                           <button className="main" onClick={() => apply(f)}>
-                            <Bookmark />
-                            <span>{f.name}</span>
+                            {f.icon || f.color ? (
+                              <Mark
+                                tag={{
+                                  name: f.name,
+                                  icon: f.icon,
+                                  color: f.color,
+                                }}
+                              />
+                            ) : (
+                              <>
+                                <Bookmark />
+                                <span>{f.name}</span>
+                              </>
+                            )}
                             {f.token && <Globe size={15} />}
                           </button>
                           <button
@@ -619,7 +645,9 @@ export default function Library({ share }: { share?: string }) {
                 value={query}
                 aria-label="Filter by keyword or tag"
                 onChange={(e) => changeQuery(e.target.value)}
-                placeholder="Filter by keyword, .tag, | or or"
+                onFocus={() => setFocused(true)}
+                onBlur={() => setFocused(false)}
+                placeholder="e.g. word or .tag"
                 maxLength={512}
               />
               {query ? (
@@ -644,48 +672,97 @@ export default function Library({ share }: { share?: string }) {
               </button>
             )}
           </div>
-          {lib.tags.length > 0 && (
-            <div className="tagbarWrap">
-              <div
-                className="tagbar"
-                role="toolbar"
-                aria-label="Tag filters"
-                onScroll={cancelChipPress}
-              >
-                {lib.tags.map((t) => {
-                  const hits = results.filter((item) =>
-                    item.tags.includes(t.name),
-                  ).length;
-                  return (
-                    <button
-                      type="button"
-                      key={t.name}
-                      className={chipClass(
-                        t.name,
-                        "tagChip" +
-                          (!hits && !queryHasTag(query, t.name) ? " dim" : ""),
-                      )}
-                      aria-label={"Tag filter " + t.name}
-                      aria-pressed={queryHasTag(query, t.name)}
-                      title={t.name}
-                      onPointerDown={(e) => startChipPress(t.name, e)}
-                      onPointerMove={moveChipPress}
-                      onPointerUp={() => endChipPress()}
-                      onPointerCancel={cancelChipPress}
-                      onContextMenu={(e) => e.preventDefault()}
-                      onClick={() => {
-                        if (chipHeld.current) {
-                          chipHeld.current = false;
-                          return;
+          {(lib.filters.length > 0 || lib.tags.length > 0) && (
+            <div className="chipRows">
+              {!share && lib.filters.length > 0 && (
+                <div
+                  className={
+                    "tagbarWrap" + (row.mode === "filters" ? "" : " away")
+                  }
+                  aria-hidden={row.mode !== "filters"}
+                >
+                  <div
+                    className="tagbar"
+                    role="toolbar"
+                    aria-label="Saved filters"
+                  >
+                    {lib.filters.map((f) => (
+                      <button
+                        type="button"
+                        key={f.id}
+                        className={
+                          "tagChip" + (row.activeId === f.id ? " on" : "")
                         }
-                        toggle(t.name);
-                      }}
-                    >
-                      <Mark compact tag={t} />
-                    </button>
-                  );
-                })}
-              </div>
+                        aria-label={"Saved filter " + f.name}
+                        aria-pressed={row.activeId === f.id}
+                        title={f.name}
+                        tabIndex={row.mode === "filters" ? 0 : -1}
+                        onClick={() => pickFilter(f)}
+                      >
+                        <Mark
+                          compact
+                          named
+                          tag={{
+                            name: f.name,
+                            icon: f.icon,
+                            color: f.color,
+                          }}
+                        />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {lib.tags.length > 0 && (
+                <div
+                  className={"tagbarWrap" + (row.mode === "tags" ? "" : " away")}
+                  aria-hidden={row.mode !== "tags"}
+                >
+                  <div
+                    className="tagbar"
+                    role="toolbar"
+                    aria-label="Tag filters"
+                    onScroll={cancelChipPress}
+                  >
+                    {lib.tags.map((t) => {
+                      const hits = results.filter((item) =>
+                        item.tags.includes(t.name),
+                      ).length;
+                      return (
+                        <button
+                          type="button"
+                          key={t.name}
+                          className={chipClass(
+                            t.name,
+                            "tagChip" +
+                              (!hits && !queryHasTag(query, t.name)
+                                ? " dim"
+                                : ""),
+                          )}
+                          aria-label={"Tag filter " + t.name}
+                          aria-pressed={queryHasTag(query, t.name)}
+                          title={t.name}
+                          tabIndex={row.mode === "tags" ? 0 : -1}
+                          onPointerDown={(e) => startChipPress(t.name, e)}
+                          onPointerMove={moveChipPress}
+                          onPointerUp={() => endChipPress()}
+                          onPointerCancel={cancelChipPress}
+                          onContextMenu={(e) => e.preventDefault()}
+                          onClick={() => {
+                            if (chipHeld.current) {
+                              chipHeld.current = false;
+                              return;
+                            }
+                            toggle(t.name);
+                          }}
+                        >
+                          <Mark compact tag={t} />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           )}
           <div className="toolbar">

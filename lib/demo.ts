@@ -82,14 +82,16 @@ export function sample(): Library {
       })),
     ],
     filters: [
-      ["Shoegaze CDs", ".music .cd"],
-      ["Movie night", ".film"],
-      ["Design picks", ".design"],
-    ].map(([name, query], i) => ({
+      ["Shoegaze CDs", ".music .cd", "Disc", "#ffc1da"],
+      ["Movie night", ".film", "Film", "#ff786c"],
+      ["Design picks", ".design", "Palette", "#61a6ff"],
+    ].map(([name, query, icon, color], i) => ({
       id: "ba5209d1-1b9b-4e88-a28b-2b55baf6c00" + i,
       name,
       query,
       token: null,
+      icon,
+      color,
     })),
   };
 }

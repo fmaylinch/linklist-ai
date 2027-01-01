@@ -342,6 +342,47 @@ function defineStoreTests(label, createHarness, options = {}) {
       await h.close();
     }
   });
+
+  test(`store (${label}): saved filters keep icon and color`, options, async () => {
+    const h = await createHarness();
+    try {
+      const id = crypto.randomUUID();
+      assert.equal(
+        await h.db.upsertFilter("owner", {
+          id,
+          name: "Movie night",
+          query: ".film",
+          token: null,
+          icon: "Film",
+          color: "#ff786c",
+        }),
+        true,
+      );
+      let library = await h.db.read("owner");
+      assert.deepEqual(library.filters[0], {
+        id,
+        name: "Movie night",
+        query: ".film",
+        token: null,
+        icon: "Film",
+        color: "#ff786c",
+      });
+      assert.equal(
+        await h.db.upsertFilter("owner", {
+          id,
+          name: "Movie night",
+          query: ".film",
+          token: null,
+        }),
+        true,
+      );
+      library = await h.db.read("owner");
+      assert.equal(library.filters[0].icon, undefined);
+      assert.equal(library.filters[0].color, undefined);
+    } finally {
+      await h.close();
+    }
+  });
 }
 
 defineStoreTests("sqlite", async () => sqliteHarness());
