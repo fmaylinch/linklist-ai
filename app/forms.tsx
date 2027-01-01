@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import {
   itemDate,
-  isPublicQuery,
+  isTagQuery,
   normalizeTag,
   parseTags,
   toggleTagText,
@@ -474,8 +474,8 @@ export function FilterForm({
         e.preventDefault();
         if (!value.trim() || !name.trim())
           return fail("Enter a name and a filter.");
-        if (token && !isPublicQuery(value))
-          return fail("Public links support tags only.");
+        if (!isTagQuery(value))
+          return fail("Saved filters support tags only.");
         const f = {
           id: current?.id || crypto.randomUUID(),
           name: name.trim(),
@@ -509,10 +509,15 @@ export function FilterForm({
           value={value}
           required
           maxLength={512}
-          placeholder="soft cult .music .cd | .tv"
+          placeholder=".music .cd | .tv"
           onChange={(e) => type(e.target.value)}
         />
       </label>
+      {!isTagQuery(value) && (
+        <p className="hint">
+          Saved filters support tags only. Use .tag terms and |.
+        </p>
+      )}
       {guest ? (
         <button type="button" className="textBtn" onClick={login}>
           Sign in to share public filters
@@ -523,20 +528,20 @@ export function FilterForm({
             <input
               type="checkbox"
               checked={!!token}
-              disabled={!token && !isPublicQuery(value)}
+              disabled={!isTagQuery(value)}
               onChange={(e) =>
                 publish(e.target.checked ? crypto.randomUUID() : null)
               }
             />
             <Globe size={17} /> Public link
           </label>
-          <p className="hint">
-            {!isPublicQuery(value)
-              ? "Public links support tags only. Use .tag terms and | , without plain words."
-              : token
+          {isTagQuery(value) && (
+            <p className="hint">
+              {token
                 ? "Anyone with this link can see all current and future matches, including their descriptions and links."
                 : "Private. Only you can access this filter."}
-          </p>
+            </p>
+          )}
           {link && token === current?.token && (
             <div className="row">
               <input
@@ -585,7 +590,7 @@ export function FilterForm({
             Delete
           </button>
         )}
-        <button className="primary">
+        <button className="primary" disabled={!isTagQuery(value)}>
           <Bookmark size={16} />
           {token && !link ? "Save and share" : "Save filter"}
         </button>

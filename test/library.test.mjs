@@ -4,7 +4,7 @@ import {
   changeTag,
   deleteTag,
   librarySchema,
-  isPublicQuery,
+  isTagQuery,
   match,
   parseQuery,
   parseTags,
@@ -200,11 +200,11 @@ test("parseQuery splits OR groups and drops empty pipe segments", () => {
   assert.deepEqual(parseQuery("| .tv"), [{ tags: ["tv"], words: [] }]);
   assert.deepEqual(parseQuery("||"), []);
   assert.deepEqual(parseQuery("  |  "), []);
-  assert.equal(isPublicQuery(".film | .tv"), true);
-  assert.equal(isPublicQuery(".film | .tv | .music"), true);
-  assert.equal(isPublicQuery("beatles | .film"), false);
-  assert.equal(isPublicQuery(".film wildwood"), false);
-  assert.equal(isPublicQuery("|"), false);
+  assert.equal(isTagQuery(".film | .tv"), true);
+  assert.equal(isTagQuery(".film | .tv | .music"), true);
+  assert.equal(isTagQuery("beatles | .film"), false);
+  assert.equal(isTagQuery(".film wildwood"), false);
+  assert.equal(isTagQuery("|"), false);
   assert.equal(toggleQueryTag(".film | .tv", "music"), ".film | .tv .music");
   assert.equal(toggleQueryTag(".film | .tv", "tv"), ".film");
 });

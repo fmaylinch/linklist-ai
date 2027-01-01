@@ -43,6 +43,21 @@ test("guest library, motion, filtering, custom tags and offline reload", async (
   await page.getByRole("button", { name: "Save tag" }).click();
   await expect(input).toHaveValue("soft cult .music .disc");
   await page.getByRole("button", { name: "Clear filter" }).click();
+  await input.fill("soft cult .music .disc");
+  await page.getByRole("button", { name: "Save filter" }).click();
+  const save = page.getByRole("dialog");
+  await expect(save.getByText("Saved filters support tags only")).toBeVisible();
+  await expect(
+    save.getByRole("button", { name: "Save filter", exact: true }),
+  ).toBeDisabled();
+  await save.getByLabel("Filter").fill(".music .disc");
+  await save.getByLabel("Name", { exact: true }).fill("Discs");
+  await save.getByRole("button", { name: "Save filter", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Discs", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Clear filter" }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: "dark" });
   await page.waitForTimeout(500);
@@ -336,11 +351,25 @@ test("private accounts, edits, conflict handling and revocable public links", as
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Name", { exact: true }).fill("Albums");
   await dialog.getByLabel("Filter").fill("1999-02 .music");
-  await expect(dialog.getByText("Public links support tags only")).toBeVisible();
-  await expect(dialog.getByLabel("Public link")).toBeDisabled();
+  await expect(dialog.getByText("Saved filters support tags only")).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Save filter", exact: true }),
+  ).toBeDisabled();
   await dialog.getByLabel("Filter").fill(".music");
   await dialog.getByText("Public link").click();
   await dialog.getByText("Save and share").click();
+  expect(
+    (
+      await page.request.put("/api/filters", {
+        data: {
+          id: randomUUID(),
+          name: "Words",
+          query: "album .music",
+          token: null,
+        },
+      })
+    ).status(),
+  ).toBe(400);
   const url = await dialog.getByLabel("Public URL").inputValue();
   const visitor = await browser.newPage();
   await visitor.goto(url);

@@ -194,8 +194,8 @@ export function queryHasTag(query: string, name: string) {
   const tag = foldQuery(name);
   return parseQuery(query).some((group) => group.tags.includes(tag));
 }
-/** Public shares accept only `.tag` terms and `|`. */
-export function isPublicQuery(query: string) {
+/** Saved filters accept only `.tag` terms and `|`. */
+export function isTagQuery(query: string) {
   const groups = parseQuery(query);
   return (
     groups.length > 0 &&
@@ -220,7 +220,7 @@ export function toggleQueryTag(query: string, name: string) {
 export function shared(lib: Library, token: string) {
   const filter = lib.filters.find((f) => f.token === token);
   if (!filter) return null;
-  const items = isPublicQuery(filter.query)
+  const items = isTagQuery(filter.query)
     ? lib.items.filter((i) => match(i, filter.query))
     : [];
   const names = new Set(items.flatMap((i) => i.tags));

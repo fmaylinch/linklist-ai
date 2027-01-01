@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { type DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { types, type Pool, type PoolClient } from "pg";
 import {
-  isPublicQuery,
+  isTagQuery,
   itemSchema,
   librarySchema,
   parseQuery,
@@ -529,7 +529,7 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
       name,
       library: { items: [] as Item[], tags: [] as Tag[], filters: [] },
     };
-    if (!isPublicQuery(query)) return empty;
+    if (!isTagQuery(query)) return empty;
     const groups = parseQuery(query);
     const tagRows = (
       await db.run(
