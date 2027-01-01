@@ -802,6 +802,76 @@ test("browse and search icons, save a color and restore name-only tags", async (
   await expect(tag).toHaveText("music");
 });
 
+test("column view persists in this browser for demo and public shares", async ({
+  page,
+  browser,
+}) => {
+  await page.goto("/");
+  await page.getByText("Explore demo").click();
+  await expect(page.locator(".cards")).not.toHaveClass(/rows/);
+  await expect(page.getByRole("button", { name: "Grid view" })).toHaveClass(
+    /chosen/,
+  );
+  await page.getByRole("button", { name: "List view" }).click();
+  await expect(page.locator(".cards")).toHaveClass(/rows/);
+  await expect(page.locator("html")).toHaveAttribute("data-view", "list");
+  await page.reload();
+  await expect(page.locator("article")).toHaveCount(6);
+  await expect(page.locator(".cards")).toHaveClass(/rows/);
+  await expect(page.getByRole("button", { name: "List view" })).toHaveClass(
+    /chosen/,
+  );
+  await page.evaluate(() => localStorage.setItem("linklist-view", "nope"));
+  await page.reload();
+  await expect(page.locator(".cards")).not.toHaveClass(/rows/);
+  await expect(page.getByRole("button", { name: "Grid view" })).toHaveClass(
+    /chosen/,
+  );
+  await page.getByRole("button", { name: "List view" }).click();
+
+  const email = randomUUID() + "@example.com";
+  const password = randomUUID();
+  await page.evaluate(() => sessionStorage.removeItem("demo"));
+  await page.goto("/");
+  await page.getByRole("button", { name: /New to Linklist/ }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Viewer");
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page
+    .getByRole("button", { name: "Create account", exact: true })
+    .click();
+  await expect(page.getByText("Your library is empty")).toBeVisible();
+  await expect(page.locator(".cards")).toHaveClass(/rows/);
+  await page.getByText("Add link", { exact: true }).click();
+  await page
+    .getByLabel("Link", { exact: true })
+    .fill("https://example.com/share-view");
+  await page.getByText("Enter details manually").click();
+  await page.getByLabel("Title", { exact: true }).fill("Shared card");
+  await page.getByLabel("Tags", { exact: true }).fill("film");
+  await page.getByText("Save item", { exact: true }).click();
+  await expect(page.locator("article")).toHaveCount(1);
+  await page.getByPlaceholder("e.g. word or .tag").fill(".film");
+  await page.getByRole("button", { name: "Save filter" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name", { exact: true }).fill("Films");
+  await dialog.getByLabel("Filter").fill(".film");
+  await dialog.getByText("Public link").click();
+  await dialog.getByText("Save and share").click();
+  const url = await dialog.getByLabel("Public URL").inputValue();
+  const visitor = await browser.newPage();
+  await visitor.goto(url);
+  await expect(visitor.locator("article")).toHaveCount(1);
+  await expect(visitor.locator(".cards")).not.toHaveClass(/rows/);
+  await visitor.getByRole("button", { name: "List view" }).click();
+  await visitor.reload();
+  await expect(visitor.locator(".cards")).toHaveClass(/rows/);
+  await expect(visitor.getByRole("button", { name: "List view" })).toHaveClass(
+    /chosen/,
+  );
+  await visitor.close();
+});
+
 test("item form tag chips toggle and de-dupe; cover sits under link label", async ({
   page,
 }) => {

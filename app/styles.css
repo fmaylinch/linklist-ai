@@ -719,41 +719,49 @@ kbd {
   width: 20px;
   height: 20px;
 }
-.cards.rows {
+.cards.rows,
+html[data-view="list"] .cards {
   grid-template-columns: 1fr;
   gap: 18px;
   width: min(100%, 26rem);
   margin-inline: auto;
 }
-.rows .face {
+.rows .face,
+html[data-view="list"] .cards .face {
   aspect-ratio: 3 / 2;
   color: white;
   background: #20212f;
   align-items: flex-end;
 }
-.rows .cover {
+.rows .cover,
+html[data-view="list"] .cards .cover {
   width: 100%;
 }
-.rows .cover img {
+.rows .cover img,
+html[data-view="list"] .cards .cover img {
   object-fit: cover;
   object-position: center 8%;
 }
-.rows .copy {
+.rows .copy,
+html[data-view="list"] .cards .copy {
   padding: 18px 16px 16px;
   text-shadow: 0 1px 4px #0006;
   max-width: 100%;
   overflow-wrap: anywhere;
 }
-.rows h2 {
+.rows h2,
+html[data-view="list"] .cards h2 {
   font-size: clamp(22px, 6.2vw, 30px);
   font-weight: 770;
   letter-spacing: -0.036em;
 }
-.rows .copy p {
+.rows .copy p,
+html[data-view="list"] .cards .copy p {
   font-size: clamp(15px, 3.8vw, 19px);
   margin-top: 4px;
 }
-.rows .copy .chips {
+.rows .copy .chips,
+html[data-view="list"] .cards .copy .chips {
   margin-top: 10px;
 }
 .empty,
@@ -1271,17 +1279,21 @@ body:not(:has(.detail)) [data-moving="true"] .face,
     padding: 0;
     border-radius: 0;
   }
-  .rows .face {
+  .rows .face,
+  html[data-view="list"] .cards .face {
     aspect-ratio: 3 / 2;
     border-radius: 16px;
   }
-  .rows .copy {
+  .rows .copy,
+  html[data-view="list"] .cards .copy {
     padding: 18px 16px 16px;
   }
-  .rows .copy h2 {
+  .rows .copy h2,
+  html[data-view="list"] .cards .copy h2 {
     font-size: clamp(22px, 6.2vw, 30px);
   }
-  .rows .copy p {
+  .rows .copy p,
+  html[data-view="list"] .cards .copy p {
     font-size: clamp(15px, 3.8vw, 19px);
   }
   .hero {
@@ -1335,13 +1347,16 @@ body:not(:has(.detail)) [data-moving="true"] .face,
   .copy p {
     font-size: 12px;
   }
-  .rows .copy {
+  .rows .copy,
+  html[data-view="list"] .cards .copy {
     padding: 16px 14px 14px;
   }
-  .rows .copy h2 {
+  .rows .copy h2,
+  html[data-view="list"] .cards .copy h2 {
     font-size: 22px;
   }
-  .rows .copy p {
+  .rows .copy p,
+  html[data-view="list"] .cards .copy p {
     font-size: 15px;
   }
   .field {

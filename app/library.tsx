@@ -1,5 +1,7 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+const useClientLayoutEffect =
+  typeof window === "undefined" ? useEffect : useLayoutEffect;
 import { flushSync } from "react-dom";
 import { motion, MotionConfig } from "motion/react";
 import {
@@ -53,6 +55,11 @@ import {
   releaseHold,
   type Hold,
 } from "../lib/press";
+import {
+  readColumnView,
+  writeColumnView,
+  type ColumnView,
+} from "../lib/view";
 import { useLibrary } from "./storage";
 import { SortableList, SortableRow } from "./reorder";
 import { Brand, Cover, Lightbox, Mark, Modal, errorText } from "./ui";
@@ -108,6 +115,14 @@ export default function Library({ share }: { share?: string }) {
   const skipOpen = useRef(false);
   const heroTap = useRef<{ x: number; y: number; t: number } | null>(null);
   const [chipArmed, setChipArmed] = useState("");
+  const chooseView = (view: ColumnView) => {
+    tiles(view === "grid");
+    document.documentElement.dataset.view = view;
+    writeColumnView(view);
+  };
+  useClientLayoutEffect(() => {
+    chooseView(readColumnView());
+  }, []);
   const chooseTheme = (t: string) => {
     paint(t);
     document.documentElement.dataset.theme = t;
@@ -825,14 +840,14 @@ export default function Library({ share }: { share?: string }) {
               <button
                 aria-label="Grid view"
                 className={grid ? "chosen" : ""}
-                onClick={() => tiles(true)}
+                onClick={() => chooseView("grid")}
               >
                 <Grid2X2 />
               </button>
               <button
                 aria-label="List view"
                 className={!grid ? "chosen" : ""}
-                onClick={() => tiles(false)}
+                onClick={() => chooseView("list")}
               >
                 <List />
               </button>
