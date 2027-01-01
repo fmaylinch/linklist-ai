@@ -117,7 +117,7 @@ export function Brand() {
   return (
     <span className="brand">
       <Link2 />
-      Linklist
+      MayLinks
       <small>v{version}</small>
     </span>
   );

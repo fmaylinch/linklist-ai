@@ -175,7 +175,7 @@ export function Account({
         }}
       >
         <span className="hint">
-          {signUp ? "Already registered?" : "New to Linklist?"}
+          {signUp ? "Already registered?" : "New to MayLinks?"}
         </span>{" "}
         {signUp ? "Sign in" : "Create account"}
       </button>

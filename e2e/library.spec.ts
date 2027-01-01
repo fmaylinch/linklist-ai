@@ -10,12 +10,15 @@ test("guest library, motion, filtering, custom tags and offline reload", async (
   page.on("pageerror", (err) => console.error(err));
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await expect(page).toHaveTitle("MayLinks");
+  await expect(page.locator(".authBox .brand")).toContainText("MayLinks");
   await expect(page.locator(".authBox .brand small")).toHaveText("v" + version);
   await page.screenshot({ path: "test-results/sign-in.png" });
   await page.getByText("Explore demo").click();
   await expect(page.locator("article")).toHaveCount(6);
   await expect(page.getByRole("heading", { name: "All items" })).toBeVisible();
   await expect(page.locator(".heading.desktop span")).toHaveText("6");
+  await expect(page.locator("aside .brand")).toContainText("MayLinks");
   await expect(page.locator("aside .brand small")).toHaveText("v" + version);
   await expect(page.getByRole("button", { name: /favorite/i })).toHaveCount(0);
   await page.screenshot({ path: "test-results/library.png", fullPage: true });
@@ -120,6 +123,7 @@ test("guest library, motion, filtering, custom tags and offline reload", async (
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: "dark" });
   await page.waitForTimeout(500);
+  await expect(page.locator("header .brand")).toContainText("MayLinks");
   await expect(page.locator("header .brand small")).toBeVisible();
   await page.screenshot({ path: "test-results/mobile.png", fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
@@ -614,7 +618,7 @@ test("private accounts, edits, conflict handling and revocable public links", as
   const email = randomUUID() + "@example.com";
   const password = randomUUID();
   await page.goto("/");
-  await page.getByRole("button", { name: /New to Linklist/ }).click();
+  await page.getByRole("button", { name: /New to MayLinks/ }).click();
   await page.getByLabel("Name", { exact: true }).fill("Reader");
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
@@ -1079,7 +1083,7 @@ test("signed-in tag icon and color edits close without a false busy error", asyn
   const email = randomUUID() + "@example.com";
   const password = randomUUID();
   await page.goto("/");
-  await page.getByRole("button", { name: /New to Linklist/ }).click();
+  await page.getByRole("button", { name: /New to MayLinks/ }).click();
   await page.getByLabel("Name", { exact: true }).fill("Editor");
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
