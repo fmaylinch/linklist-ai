@@ -330,6 +330,12 @@ export default function Library({ share }: { share?: PublicShare }) {
     chipHeld.current = true;
     setChipArmed("");
   }
+  // Blurring search can swap tags for saved filters before the click arrives.
+  // Some touch browsers also send a compatibility mousedown after pointerup.
+  function keepSearchFocus(event: React.MouseEvent) {
+    if (event.button === 0 && document.activeElement === input.current)
+      event.preventDefault();
+  }
   function startChipPress(
     name: string,
     e: React.PointerEvent,
@@ -815,6 +821,8 @@ export default function Library({ share }: { share?: PublicShare }) {
                     className="tagbar"
                     role="toolbar"
                     aria-label="Tag filters"
+                    onPointerDown={keepSearchFocus}
+                    onMouseDown={keepSearchFocus}
                     onScroll={cancelChipPress}
                   >
                     {lib.tags.map((t) => {
