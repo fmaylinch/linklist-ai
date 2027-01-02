@@ -1,6 +1,6 @@
 import { ArrowUpRight } from "lucide-react";
 import { sample } from "../lib/demo";
-import { Account } from "./forms";
+import { Account } from "./account";
 import { Brand, Cover } from "./ui";
 
 const art = sample().items;
@@ -20,7 +20,7 @@ export function Welcome({
             return (
               <div key={item.id}>
                 <div className="face">
-                  <Cover item={item} />
+                  <Cover item={item} priority={index === 1} />
                   <div className="copy">
                     <h2>{item.title}</h2>
                     <p>{item.author}</p>

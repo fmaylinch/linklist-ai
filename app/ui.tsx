@@ -135,11 +135,7 @@ export function Mark({
     <span
       style={{
         color:
-          named && tag.icon
-            ? undefined
-            : compact
-              ? tag.color
-              : "var(--ink)",
+          named && tag.icon ? undefined : compact ? tag.color : "var(--ink)",
       }}
     >
       {tag.name}
@@ -165,9 +161,11 @@ export function Mark({
 export function Cover({
   item,
   tint,
+  priority = false,
 }: {
   item: Pick<Item, "image">;
   tint?: string;
+  priority?: boolean;
 }) {
   const [failed, setFailed] = useState("");
   const showImage = Boolean(item.image && item.image !== failed);
@@ -175,7 +173,7 @@ export function Cover({
     <span
       className="cover"
       style={
-        !showImage && tint
+        tint
           ? {
               background: `linear-gradient(145deg, color-mix(in srgb, ${tint} 82%, #1c1524), color-mix(in srgb, ${tint} 38%, #09080f))`,
             }
@@ -184,7 +182,15 @@ export function Cover({
     >
       {showImage ? (
         <img
-          loading="lazy"
+          key={item.image}
+          loading={priority ? "eager" : "lazy"}
+          fetchPriority={priority ? "high" : "auto"}
+          decoding="async"
+          ref={(image) => {
+            if (image?.complete && image.naturalWidth)
+              image.classList.add("ready");
+          }}
+          onLoad={(event) => event.currentTarget.classList.add("ready")}
           referrerPolicy="no-referrer"
           src={item.image}
           alt=""
@@ -237,13 +243,7 @@ export function Modal({
     </Dialog.Root>
   );
 }
-export function Lightbox({
-  src,
-  close,
-}: {
-  src: string;
-  close: () => void;
-}) {
+export function Lightbox({ src, close }: { src: string; close: () => void }) {
   const start = useRef<{ x: number; y: number; t: number } | null>(null);
   const pointers = useRef(0);
   return (

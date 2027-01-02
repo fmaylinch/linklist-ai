@@ -374,24 +374,20 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
   }
 
   async function read(owner: string): Promise<Library> {
-    const items = (
-      await db.run(
+    const [{ rows: items }, { rows: tags }, { rows: filters }] = await Promise.all([
+      db.run(
         "SELECT id,title,author,description,image,date,recommended,added,links,tag_ids FROM linklist_items WHERE owner_id=$1 ORDER BY added DESC",
         [owner],
-      )
-    ).rows;
-    const tags = (
-      await db.run(
+      ),
+      db.run(
         "SELECT id,name,color,icon FROM linklist_tags WHERE owner_id=$1 ORDER BY position, name",
         [owner],
-      )
-    ).rows;
-    const filters = (
-      await db.run(
+      ),
+      db.run(
         "SELECT id,name,query,shared,icon,color,slug FROM linklist_filters WHERE owner_id=$1 ORDER BY position, name",
         [owner],
-      )
-    ).rows;
+      ),
+    ]);
     const nameById = new Map(tags.map((t) => [String(t.id), String(t.name)]));
     return librarySchema.parse({
       items: items.map((row) => {

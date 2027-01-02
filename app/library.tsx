@@ -1,9 +1,17 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 const useClientLayoutEffect =
   typeof window === "undefined" ? useEffect : useLayoutEffect;
 import { flushSync } from "react-dom";
-import { motion, MotionConfig } from "motion/react";
+import { LazyMotion, MotionConfig } from "motion/react";
+import * as motion from "motion/react-m";
 import {
   ArrowDown,
   ArrowLeft,
@@ -60,38 +68,42 @@ import {
   releaseHold,
   type Hold,
 } from "../lib/press";
-import {
-  readColumnView,
-  writeColumnView,
-  type ColumnView,
-} from "../lib/view";
+import { readColumnView, writeColumnView, type ColumnView } from "../lib/view";
 import { useLibrary, type PublicShare } from "./storage";
 import { SortableList, SortableRow } from "./reorder";
 import { Brand, Cover, Lightbox, Mark, Modal, errorText } from "./ui";
-import {
-  Account,
-  ApiTokens,
-  UsernameField,
-  FilterForm,
-  TagForm,
-  ItemForm,
-} from "./forms";
+import { LibrarySkeleton } from "./skeleton";
+import { Account } from "./account";
 
+const loadMotion = () => import("./motion-features").then((m) => m.default);
+const FilterForm = lazy(() =>
+  import("./forms").then((m) => ({ default: m.FilterForm })),
+);
+const TagForm = lazy(() =>
+  import("./forms").then((m) => ({ default: m.TagForm })),
+);
+const ItemForm = lazy(() =>
+  import("./forms").then((m) => ({ default: m.ItemForm })),
+);
+
+const ApiTokens = lazy(() =>
+  import("./forms").then((m) => ({ default: m.ApiTokens })),
+);
+const UsernameField = lazy(() =>
+  import("./forms").then((m) => ({ default: m.UsernameField })),
+);
 type Panel = "account" | "login" | "item" | "filter" | "tag";
-export default function Library({
-  share,
-}: {
-  share?: PublicShare;
-}) {
+export default function Library({ share }: { share?: PublicShare }) {
   const { state, api, logout, renameUsername, offline, failure } =
     useLibrary(share);
   const [query, search] = useState(""),
     [selected, select] = useState(""),
     [limitTags, limit] = useState(true);
-  const [detail, view] = useState<Item>(),
+  const [detailId, view] = useState<string>(),
     [editing, edit] = useState<Item>(),
     [tag, tagEdit] = useState<Tag>(),
     [filter, filterEdit] = useState<Saved>();
+  const detail = state?.library.items.find((item) => item.id === detailId);
   const [panel, show] = useState<Panel>(),
     [drawer, menu] = useState(false),
     [grid, tiles] = useState(true),
@@ -102,13 +114,25 @@ export default function Library({
   const [theme, paint] = useState("system"),
     [error, fail] = useState("");
   const [demo, setDemo] = useState(false);
+  useEffect(() => {
+    // Keep editors available offline once the worker can cache them.
+    if (
+      (!demo && !state?.user) ||
+      share ||
+      !("serviceWorker" in navigator) ||
+      process.env.NODE_ENV !== "production"
+    )
+      return;
+    void navigator.serviceWorker.ready
+      .then(() => import("./forms"))
+      .catch(() => {});
+  }, [demo, share, state?.user?.id]);
   const [incoming, setIncoming] = useState("");
   const [lightbox, setLightbox] = useState(false);
   const [armed, setArmed] = useState("");
   const [focused, setFocused] = useState(false);
   useEffect(() => {
     if (share || !state) return;
-    setDemo(sessionStorage.getItem("demo") === "1");
     const params = new URLSearchParams(location.search);
     const source =
       params.get("url") ||
@@ -140,6 +164,7 @@ export default function Library({
   };
   useClientLayoutEffect(() => {
     chooseView(readColumnView());
+    setDemo(sessionStorage.getItem("demo") === "1");
   }, []);
   const chooseTheme = (t: string) => {
     paint(t);
@@ -175,7 +200,7 @@ export default function Library({
     return () => document.removeEventListener("pointerdown", close);
   }, [sortOpen]);
   function transition(item?: Item) {
-    const change = () => flushSync(() => view(item));
+    const change = () => flushSync(() => view(item?.id));
     const card = document.getElementById("card-" + (item ?? detail)?.id);
     if (
       !card ||
@@ -193,22 +218,17 @@ export default function Library({
     window.addEventListener("popstate", back);
     return () => window.removeEventListener("popstate", back);
   });
-  if (failure || !state)
+  if (failure)
     return (
       <main className="loading">
         <Brand />
-        {failure ? (
-          <>
-            <p>{failure}</p>
-            <a className="primary" href="/">
-              Go to library
-            </a>
-          </>
-        ) : (
-          <span className="loader" />
-        )}
+        <p>{failure}</p>
+        <a className="primary" href="/">
+          Go to library
+        </a>
       </main>
     );
+  if (!state) return <LibrarySkeleton />;
   const { library: lib, user } = state;
   const guest = !user && !share;
   if (guest && !demo && !offline)
@@ -257,8 +277,7 @@ export default function Library({
   const countLabel = filtered
     ? results.length + "/" + lib.items.length
     : String(results.length);
-  const sharedBy =
-    share && share !== "unavailable" ? share.username : "";
+  const sharedBy = share && share !== "unavailable" ? share.username : "";
   const byline = sharedBy ? (
     <p className="shareByline">
       Shared by{" "}
@@ -483,7 +502,11 @@ export default function Library({
       aria-label="Account and appearance"
       onClick={() => show("account")}
     >
-      {user ? (user.username || "").slice(0, 2).toUpperCase() : <UserRound size={19} />}
+      {user ? (
+        (user.username || "").slice(0, 2).toUpperCase()
+      ) : (
+        <UserRound size={19} />
+      )}
     </button>
   );
   return (
@@ -783,7 +806,9 @@ export default function Library({
               )}
               {lib.tags.length > 0 && (
                 <div
-                  className={"tagbarWrap" + (row.mode === "tags" ? "" : " away")}
+                  className={
+                    "tagbarWrap" + (row.mode === "tags" ? "" : " away")
+                  }
                   aria-hidden={row.mode !== "tags"}
                 >
                   <div
@@ -905,7 +930,9 @@ export default function Library({
           {!results.length && (
             <div className="empty">
               <Link2 size={40} />
-              <h2>{filtered ? "No matching items" : "Your library is empty"}</h2>
+              <h2>
+                {filtered ? "No matching items" : "Your library is empty"}
+              </h2>
               {filtered ? (
                 <>
                   <button className="soft" onClick={() => apply()}>
@@ -938,15 +965,14 @@ export default function Library({
             </div>
           )}
           <div className={grid ? "cards" : "cards rows"}>
-            {results.map((item) => {
+            {results.map((item, index) => {
               const tint = item.tags
                 .map((n) => tags.get(n)?.color)
                 .find(Boolean);
               return (
-                <motion.article
+                <article
                   key={item.id}
                   id={"card-" + item.id}
-                  whileTap={armed === item.id ? undefined : { scale: 0.976 }}
                   className={"tile" + (armed === item.id ? " armed" : "")}
                   onPointerDown={(e) => startPress(item, e)}
                   onPointerMove={movePress}
@@ -955,7 +981,11 @@ export default function Library({
                   onContextMenu={(e) => e.preventDefault()}
                 >
                   <div className="face">
-                    <Cover item={item} tint={tint} />
+                    <Cover
+                      item={item}
+                      tint={tint}
+                      priority={index < (grid ? 3 : 2)}
+                    />
                     <div className="copy">
                       <h2>
                         <button className="hit" onClick={() => open(item)}>
@@ -966,7 +996,7 @@ export default function Library({
                       {chips(item)}
                     </div>
                   </div>
-                </motion.article>
+                </article>
               );
             })}
           </div>
@@ -982,67 +1012,69 @@ export default function Library({
               setLightbox(false);
             }}
           >
-            <motion.div
-              drag={lightbox ? false : "y"}
-              dragConstraints={{ top: 0, bottom: 0 }}
-              dragElastic={{ top: 0, bottom: 0.75 }}
-              onDragEnd={(_, info) => {
-                if (lightbox) return;
-                if (info.offset.y > 90 || info.velocity.y > 550) leave();
-              }}
-              className="hero"
-              onPointerDown={(e) => {
-                if ((e.target as HTMLElement).closest("button")) {
-                  heroTap.current = null;
-                  return;
-                }
-                heroTap.current = {
-                  x: e.clientX,
-                  y: e.clientY,
-                  t: Date.now(),
-                };
-              }}
-              onPointerUp={(e) => {
-                const from = heroTap.current;
-                heroTap.current = null;
-                if (!from || lightbox) return;
-                if ((e.target as HTMLElement).closest("button, .chips")) return;
-                const dist = Math.hypot(
-                  e.clientX - from.x,
-                  e.clientY - from.y,
-                );
-                if (dist >= 10 || Date.now() - from.t > 400) return;
-                const img = (e.currentTarget as HTMLElement).querySelector(
-                  ".cover img",
-                );
-                if (img && detail.image) setLightbox(true);
-              }}
-              onPointerCancel={() => {
-                heroTap.current = null;
-              }}
-            >
-              <Cover
-                item={detail}
-                tint={detail.tags.map((n) => tags.get(n)?.color).find(Boolean)}
-              />
-              <button
-                className="circle back"
-                aria-label="Back to items"
-                onClick={leave}
-              >
-                <ArrowLeft />
-              </button>
-              <div className="copy">
-                <h2>{detail.title}</h2>
-                {detail.author && <p>{detail.author}</p>}
-              </div>
-            </motion.div>
-            <div className="body">
+            <LazyMotion features={loadMotion}>
               <motion.div
-                initial={{ opacity: 0, y: 14 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.16, duration: 0.3 }}
+                drag={lightbox ? false : "y"}
+                dragConstraints={{ top: 0, bottom: 0 }}
+                dragElastic={{ top: 0, bottom: 0.75 }}
+                onDragEnd={(_, info) => {
+                  if (lightbox) return;
+                  if (info.offset.y > 90 || info.velocity.y > 550) leave();
+                }}
+                className="hero"
+                onPointerDown={(e) => {
+                  if ((e.target as HTMLElement).closest("button")) {
+                    heroTap.current = null;
+                    return;
+                  }
+                  heroTap.current = {
+                    x: e.clientX,
+                    y: e.clientY,
+                    t: Date.now(),
+                  };
+                }}
+                onPointerUp={(e) => {
+                  const from = heroTap.current;
+                  heroTap.current = null;
+                  if (!from || lightbox) return;
+                  if ((e.target as HTMLElement).closest("button, .chips"))
+                    return;
+                  const dist = Math.hypot(
+                    e.clientX - from.x,
+                    e.clientY - from.y,
+                  );
+                  if (dist >= 10 || Date.now() - from.t > 400) return;
+                  const img = (e.currentTarget as HTMLElement).querySelector(
+                    ".cover img",
+                  );
+                  if (img && detail.image) setLightbox(true);
+                }}
+                onPointerCancel={() => {
+                  heroTap.current = null;
+                }}
               >
+                <Cover
+                  priority
+                  item={detail}
+                  tint={detail.tags
+                    .map((n) => tags.get(n)?.color)
+                    .find(Boolean)}
+                />
+                <button
+                  className="circle back"
+                  aria-label="Back to items"
+                  onClick={leave}
+                >
+                  <ArrowLeft />
+                </button>
+                <div className="copy">
+                  <h2>{detail.title}</h2>
+                  {detail.author && <p>{detail.author}</p>}
+                </div>
+              </motion.div>
+            </LazyMotion>
+            <div className="body">
+              <div className="detailBody">
                 <div className="row between">
                   {chips(detail, false)}
                   {!share && (
@@ -1070,10 +1102,8 @@ export default function Library({
                   Links <small>{detail.links.length}</small>
                 </h3>
                 {detail.links.map((link, idx) => (
-                  <motion.a
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.2 + 0.04 * idx }}
+                  <a
+                    style={{ animationDelay: `${200 + idx * 40}ms` }}
                     className="link"
                     key={idx}
                     href={link.url}
@@ -1083,9 +1113,9 @@ export default function Library({
                     <Link2 />
                     <span>{link.name || new URL(link.url).hostname}</span>
                     <ArrowUpRight />
-                  </motion.a>
+                  </a>
                 ))}
-              </motion.div>
+              </div>
             </div>
             {lightbox && detail.image && (
               <Lightbox src={detail.image} close={() => setLightbox(false)} />
@@ -1113,97 +1143,101 @@ export default function Library({
             }
             close={close}
           >
-            {panel === "login" ? (
-              offline ? (
-                <p className="hint">Reconnect to sign in.</p>
-              ) : state.configured ? (
-                <Account />
+            <Suspense fallback={<p role="status">Loading…</p>}>
+              {panel === "login" ? (
+                offline ? (
+                  <p className="hint">Reconnect to sign in.</p>
+                ) : state.configured ? (
+                  <Account />
+                ) : (
+                  <p className="hint">
+                    Sign-in is unavailable while the database is being
+                    connected. The demo keeps changes in this browser.
+                  </p>
+                )
+              ) : panel === "item" ? (
+                <ItemForm
+                  {...editor}
+                  guest={guest}
+                  login={login}
+                  initialURL={incoming}
+                  item={editing}
+                />
+              ) : panel === "tag" ? (
+                <TagForm
+                  {...editor}
+                  tag={tag}
+                  after={(n) => {
+                    if (!tag) return;
+                    const next = updateTagQuery(query, tag.name, n);
+                    search(next);
+                    if (!next) select("");
+                  }}
+                />
+              ) : panel === "filter" ? (
+                <FilterForm
+                  {...editor}
+                  guest={guest}
+                  login={login}
+                  filter={filter}
+                  query={query}
+                  apply={apply}
+                  username={user?.username}
+                />
               ) : (
-                <p className="hint">
-                  Sign-in is unavailable while the database is being connected.
-                  The demo keeps changes in this browser.
-                </p>
-              )
-            ) : panel === "item" ? (
-              <ItemForm
-                {...editor}
-                guest={guest}
-                login={login}
-                initialURL={incoming}
-                item={editing}
-              />
-            ) : panel === "tag" ? (
-              <TagForm
-                {...editor}
-                tag={tag}
-                after={(n) => {
-                  if (!tag) return;
-                  const next = updateTagQuery(query, tag.name, n);
-                  search(next);
-                  if (!next) select("");
-                }}
-              />
-            ) : panel === "filter" ? (
-              <FilterForm
-                {...editor}
-                guest={guest}
-                login={login}
-                filter={filter}
-                query={query}
-                apply={apply}
-                username={user?.username}
-              />
-            ) : (
-              <div className="settings">
-                <strong>Appearance</strong>
-                <div className="row wrap">
-                  {["system", "light", "dark"].map((name, i) => {
-                    const Icon = [Monitor, Sun, Moon][i];
-                    return (
-                      <button
-                        key={name}
-                        onClick={() => chooseTheme(name)}
-                        className={theme === name ? "chosen soft" : "soft"}
-                      >
-                        <Icon size={18} />
-                        {name}
-                        {theme === name && <Check size={14} />}
+                <div className="settings">
+                  <strong>Appearance</strong>
+                  <div className="row wrap">
+                    {["system", "light", "dark"].map((name, i) => {
+                      const Icon = [Monitor, Sun, Moon][i];
+                      return (
+                        <button
+                          key={name}
+                          onClick={() => chooseTheme(name)}
+                          className={theme === name ? "chosen soft" : "soft"}
+                        >
+                          <Icon size={18} />
+                          {name}
+                          {theme === name && <Check size={14} />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {guest && (
+                    <>
+                      <p className="hint">
+                        You’re browsing a sample library. Guest changes stay on
+                        this device.
+                      </p>
+                      <button className="primary" onClick={login}>
+                        Sign in or create account
                       </button>
-                    );
-                  })}
+                    </>
+                  )}
+                  {user && (
+                    <>
+                      <UsernameField
+                        username={user.username || ""}
+                        save={renameUsername}
+                      />
+                      <p className="row">
+                        <Lock size={16} />
+                        {user.email}
+                      </p>
+                      <ApiTokens />
+                      <button
+                        className="soft"
+                        onClick={() =>
+                          logout().catch((e) => fail(errorText(e)))
+                        }
+                      >
+                        Sign out
+                      </button>
+                    </>
+                  )}
                 </div>
-                {guest && (
-                  <>
-                    <p className="hint">
-                      You’re browsing a sample library. Guest changes stay on
-                      this device.
-                    </p>
-                    <button className="primary" onClick={login}>
-                      Sign in or create account
-                    </button>
-                  </>
-                )}
-                {user && (
-                  <>
-                    <UsernameField
-                      username={user.username || ""}
-                      save={renameUsername}
-                    />
-                    <p className="row">
-                      <Lock size={16} />
-                      {user.email}
-                    </p>
-                    <ApiTokens />
-                    <button
-                      className="soft"
-                      onClick={() => logout().catch((e) => fail(errorText(e)))}
-                    >
-                      Sign out
-                    </button>
-                  </>
-                )}
-              </div>
-            )}
+              )}
+            </Suspense>
           </Modal>
         )}
         {error && (

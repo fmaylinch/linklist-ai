@@ -36,9 +36,15 @@ export const metadata: Metadata = {
 };
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: VIEW_BOOT }} />
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              VIEW_BOOT +
+              ';try{document.documentElement.dataset.theme=localStorage.getItem("theme")||"system"}catch{}',
+          }}
+        />
       </head>
       <body>{children}</body>
     </html>
