@@ -257,6 +257,25 @@ export default function Library({
   const countLabel = filtered
     ? results.length + "/" + lib.items.length
     : String(results.length);
+  const sharedBy =
+    share && share !== "unavailable" ? share.username : "";
+  const byline = sharedBy ? (
+    <a className="shareByline" href={"/u/" + sharedBy}>
+      <span className="avatar shareBylineAvatar" aria-hidden="true">
+        {sharedBy.slice(0, 2).toUpperCase()}
+      </span>
+      Shared by @{sharedBy}
+    </a>
+  ) : null;
+  const titleBlock = () => (
+    <div className="headingTitle">
+      {byline}
+      <div className="headingLine">
+        <h1>{heading}</h1>
+        <span>{countLabel}</span>
+      </div>
+    </div>
+  );
   function apply(f?: Saved) {
     select(f?.id || "");
     search(f?.query || "");
@@ -659,10 +678,7 @@ export default function Library({
               </button>
               <Brand />
             </div>
-            <div className="heading desktop">
-              <h1>{heading}</h1>
-              <span>{countLabel}</span>
-            </div>
+            <div className="heading desktop">{titleBlock()}</div>
             {guest && (
               <button className="textBtn quickSignIn" onClick={login}>
                 Sign in
@@ -680,8 +696,7 @@ export default function Library({
             )}
           </header>
           <div className="mobile heading">
-            <h1>{heading}</h1>
-            <span>{countLabel}</span>
+            {titleBlock()}
             {profile}
           </div>
           {offline && (
