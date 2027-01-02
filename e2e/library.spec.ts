@@ -815,6 +815,18 @@ test("private accounts, edits, conflict handling and revocable public links", as
     ]),
   );
   const url = await dialog.getByLabel("Public URL").inputValue();
+  const libraryNow = await (await page.request.get("/api/library")).json();
+  const username = libraryNow.user.username as string;
+  expect(username).toMatch(/^reader(?:-\d+)?$/);
+  expect(url).toContain("/u/" + username + "/music");
+  const albums = libraryNow.library.filters.find(
+    (filter: { name: string }) => filter.name === "Albums",
+  );
+  expect(albums.slug).toBe("music");
+  const tokenHtml = await (
+    await page.request.get("/share/" + albums.token)
+  ).text();
+  expect(tokenHtml).toContain("<title>Albums · Reader</title>");
   const sharedHtml = await (await page.request.get(url)).text();
   expect(sharedHtml).toContain("<title>Albums · Reader</title>");
   expect(sharedHtml).toContain('property="og:title" content="Albums · Reader"');
@@ -867,8 +879,62 @@ test("private accounts, edits, conflict handling and revocable public links", as
   );
   expect(renamedHtml).not.toContain("Albums · Reader");
   expect(renamedHtml).not.toContain("Reader&#x27;s shared list");
+  await page.getByRole("button", { name: "Account and appearance" }).click();
+  const account = page.getByRole("dialog");
+  await expect(account.getByLabel("Username", { exact: true })).toHaveValue(
+    username,
+  );
+  await account.getByLabel("Username", { exact: true }).fill("admin");
+  await expect(account.getByRole("alert")).toContainText(
+    "That username is reserved.",
+  );
+  const renamed = username + "-two";
+  await account.getByLabel("Username", { exact: true }).fill(renamed);
+  await expect(account.getByRole("status")).toContainText(
+    "Username available.",
+  );
+  await account.getByRole("button", { name: "Save username" }).click();
+  await expect(account.getByRole("status")).toContainText("Username saved.");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: "test-results/settings-username.png" });
+  await account.getByRole("button", { name: "Close" }).click();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const oldProfile = await page.request.get("/u/" + username, {
+    maxRedirects: 0,
+  });
+  expect(oldProfile.status()).toBe(308);
+  expect(oldProfile.headers().location).toContain("/u/" + renamed);
+  const oldList = await page.request.get("/u/" + username + "/music", {
+    maxRedirects: 0,
+  });
+  expect(oldList.status()).toBe(308);
+  expect(oldList.headers().location).toContain("/u/" + renamed + "/music");
+  await page.goto("/u/" + renamed);
+  await expect(page.getByRole("heading", { name: "Ferran" })).toBeVisible();
+  await expect(page.getByText("@" + renamed)).toBeVisible();
+  await expect(page.getByRole("link", { name: /Albums/ })).toContainText(
+    "1 item",
+  );
+  await page.screenshot({ path: "test-results/profile.png" });
+  const profileHtml = await (
+    await page.request.get("/u/" + renamed)
+  ).text();
+  expect(profileHtml).toContain(
+    "<title>Ferran (@" + renamed + ") · MayLinks</title>",
+  );
+  expect(profileHtml).toContain(
+    "Ferran&#x27;s public lists on MayLinks · 1 list",
+  );
+  await page.getByRole("link", { name: /Albums/ }).click();
+  await expect(page).toHaveURL(new RegExp("/u/" + renamed + "/music$"));
+  await expect(page.locator("article")).toHaveCount(1);
+  await page.screenshot({ path: "test-results/public-list.png" });
+  await page.goto("/");
+  await expect(page.getByText("Album", { exact: true })).toBeVisible();
+  const readable = new URL(url);
+  readable.pathname = "/u/" + renamed + "/music";
   await page.getByRole("button", { name: "Manage Albums" }).click();
-  await expect(dialog.getByLabel("Public URL")).toHaveValue(url);
+  await expect(dialog.getByLabel("Public URL")).toHaveValue(readable.href);
   const visitor = await browser.newPage();
   await visitor.goto(url);
   await expect(visitor.locator("article")).toHaveCount(1);

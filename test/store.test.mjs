@@ -448,15 +448,17 @@ function defineStoreTests(label, createHarness, options = {}) {
     try {
       const id = crypto.randomUUID();
       assert.equal(
-        await h.db.upsertFilter("owner", {
-          id,
-          name: "Movie night",
-          query: ".film",
-          token: null,
-          icon: "Film",
-          color: "#ff786c",
-        }),
-        true,
+        (
+          await h.db.upsertFilter("owner", {
+            id,
+            name: "Movie night",
+            query: ".film",
+            token: null,
+            icon: "Film",
+            color: "#ff786c",
+          })
+        )?.id,
+        id,
       );
       let library = await h.db.read("owner");
       assert.deepEqual(library.filters[0], {
@@ -468,13 +470,15 @@ function defineStoreTests(label, createHarness, options = {}) {
         color: "#ff786c",
       });
       assert.equal(
-        await h.db.upsertFilter("owner", {
-          id,
-          name: "Movie night",
-          query: ".film",
-          token: null,
-        }),
-        true,
+        (
+          await h.db.upsertFilter("owner", {
+            id,
+            name: "Movie night",
+            query: ".film",
+            token: null,
+          })
+        )?.id,
+        id,
       );
       library = await h.db.read("owner");
       assert.equal(library.filters[0].icon, undefined);
@@ -578,13 +582,15 @@ test(
 
       const token = crypto.randomUUID();
       assert.equal(
-        await h.db.upsertFilter("owner", {
-          id: crypto.randomUUID(),
-          name: "Movies",
-          query: ".film",
-          token,
-        }),
-        true,
+        (
+          await h.db.upsertFilter("owner", {
+            id: crypto.randomUUID(),
+            name: "Movies",
+            query: ".film",
+            token,
+          })
+        )?.slug,
+        "film",
       );
       const shared = await h.db.findPublic(token);
       assert.equal(shared.name, "Movies");

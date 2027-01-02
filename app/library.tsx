@@ -72,6 +72,7 @@ import {
   Account,
   ApiTokens,
   DisplayName,
+  UsernameField,
   FilterForm,
   TagForm,
   ItemForm,
@@ -79,7 +80,8 @@ import {
 
 type Panel = "account" | "login" | "item" | "filter" | "tag";
 export default function Library({ share }: { share?: string }) {
-  const { state, api, logout, rename, offline, failure } = useLibrary(share);
+  const { state, api, logout, rename, renameUsername, offline, failure } =
+    useLibrary(share);
   const [query, search] = useState(""),
     [selected, select] = useState(""),
     [limitTags, limit] = useState(true);
@@ -1133,6 +1135,7 @@ export default function Library({ share }: { share?: string }) {
                 filter={filter}
                 query={query}
                 apply={apply}
+                username={user?.username}
               />
             ) : (
               <div className="settings">
@@ -1167,6 +1170,10 @@ export default function Library({ share }: { share?: string }) {
                 {user && (
                   <>
                     <DisplayName name={user.name} save={rename} />
+                    <UsernameField
+                      username={user.username || ""}
+                      save={renameUsername}
+                    />
                     <p className="row">
                       <Lock size={16} />
                       {user.email}

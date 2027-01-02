@@ -13,7 +13,7 @@ import {
 } from "../lib/model";
 import { sample } from "../lib/demo";
 
-type User = { name: string; email: string; id: string };
+type User = { name: string; email: string; id: string; username?: string };
 type Snapshot = {
   library: Library;
   user: User | null;
@@ -25,7 +25,7 @@ export type LibraryAPI = {
   deleteItem: (id: string) => Promise<void>;
   upsertTag: (tag: Tag, old?: string) => Promise<void>;
   deleteTag: (name: string) => Promise<void>;
-  upsertFilter: (filter: Saved) => Promise<void>;
+  upsertFilter: (filter: Saved) => Promise<Saved>;
   deleteFilter: (id: string) => Promise<void>;
   reorderTags: (names: string[]) => Promise<void>;
   reorderFilters: (ids: string[]) => Promise<void>;
@@ -207,16 +207,26 @@ export function useLibrary(share?: string) {
         () => request("tags", "DELETE", { name }),
         (lib) => deleteTag(lib, name).library,
       ),
-    upsertFilter: (filter) =>
-      mutate(
-        () => request("filters", "PUT", filter),
-        (lib) => ({
-          ...lib,
-          filters: lib.filters.some((f) => f.id === filter.id)
-            ? lib.filters.map((f) => (f.id === filter.id ? filter : f))
-            : [...lib.filters, filter],
-        }),
-      ),
+    upsertFilter: async (filter) => {
+      if (!state || share || saving.current)
+        throw Error("Please try again in a moment.");
+      if (offline && state.user) throw Error("Reconnect to save changes.");
+      saving.current = true;
+      try {
+        const saved = state.user
+          ? ((await request("filters", "PUT", filter)) as Saved)
+          : filter;
+        await commit({
+          ...state.library,
+          filters: state.library.filters.some((f) => f.id === saved.id)
+            ? state.library.filters.map((f) => (f.id === saved.id ? saved : f))
+            : [...state.library.filters, saved],
+        });
+        return saved;
+      } finally {
+        saving.current = false;
+      }
+    },
     deleteFilter: (id) =>
       mutate(
         () => request("filters", "DELETE", { id }),
@@ -249,6 +259,12 @@ export function useLibrary(share?: string) {
     set(snapshot);
     await cache.put({ key: "signed-in", snapshot }).catch(() => {});
   }
+  async function renameUsername(username: string) {
+    if (!state?.user) throw Error("Sign in to change your username.");
+    const snapshot = { ...state, user: { ...state.user, username } };
+    set(snapshot);
+    await cache.put({ key: "signed-in", snapshot }).catch(() => {});
+  }
   async function logout() {
     await request("auth/sign-out", "POST", {});
     await cache.delete("signed-in").catch(() => {});
@@ -263,5 +279,5 @@ export function useLibrary(share?: string) {
     window.addEventListener("storage", reload);
     return () => window.removeEventListener("storage", reload);
   }, [share]);
-  return { state, api, logout, rename, offline, failure };
+  return { state, api, logout, rename, renameUsername, offline, failure };
 }

@@ -251,6 +251,85 @@ export function DisplayName({
     </form>
   );
 }
+export function UsernameField({
+  username,
+  save,
+}: {
+  username: string;
+  save: (username: string) => Promise<void>;
+}) {
+  const [value, setValue] = useState(username);
+  const [message, setMessage] = useState("");
+  const [error, fail] = useState("");
+  const [busy, wait] = useState(false);
+  useEffect(() => {
+    const next = value.trim().toLowerCase();
+    if (!next || next === username) {
+      fail("");
+      setMessage("");
+      return;
+    }
+    const timer = setTimeout(() => {
+      fetch("/api/username?username=" + encodeURIComponent(next), {
+        cache: "no-store",
+      })
+        .then((res) => res.json())
+        .then((body) => {
+          if (body.available) {
+            fail("");
+            setMessage("Username available.");
+          } else {
+            setMessage("");
+            fail(body.message || "That username is taken.");
+          }
+        })
+        .catch(() => {});
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [value, username]);
+  return (
+    <form
+      className="nameForm"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const next = value.trim().toLowerCase();
+        wait(true);
+        fail("");
+        setMessage("");
+        try {
+          const result = await request("account", "POST", { username: next });
+          await save(result.username);
+          setValue(result.username);
+          setMessage("Username saved.");
+        } catch (err) {
+          fail(errorText(err));
+        } finally {
+          wait(false);
+        }
+      }}
+    >
+      <label>
+        Username
+        <input
+          name="username"
+          autoComplete="username"
+          maxLength={30}
+          value={value}
+          spellCheck={false}
+          onChange={(e) => setValue(e.target.value.toLowerCase())}
+        />
+      </label>
+      <p className="hint">
+        Public profile: /u/{value.trim().toLowerCase() || username}
+      </p>
+      <Failure message={error} />
+      {message && <p role="status">{message}</p>}
+      <button className="soft" disabled={busy}>
+        Save username
+      </button>
+    </form>
+  );
+}
 export function ApiTokens() {
   const [tokens, setTokens] = useState<ApiTokenRow[]>([]);
   const [name, setName] = useState("");
@@ -518,25 +597,31 @@ export function FilterForm({
   guest,
   login,
   apply,
+  username,
 }: Editor & {
   filter?: Saved;
   query: string;
   guest: boolean;
   login: () => void;
   apply: (f?: Saved) => void;
+  username?: string;
 }) {
   const [name, set] = useState(filter?.name || ""),
     [value, type] = useState(filter?.query ?? query),
     [token, publish] = useState(filter?.token ?? null),
+    [slug, setSlug] = useState(filter?.slug ?? ""),
     [color, paint] = useState(filter?.color),
     [icon, pick] = useState(filter?.icon),
     [error, fail] = useState(""),
     [copied, copy] = useState(false);
   const [current, update] = useState(filter);
   const invalid = !!value.trim() && !isTagQuery(value);
-  const link = current?.token
-    ? location.origin + "/share/" + current.token
-    : "";
+  const link =
+    current?.token && username && current.slug
+      ? location.origin + "/u/" + username + "/" + current.slug
+      : current?.token
+        ? location.origin + "/share/" + current.token
+        : "";
   return (
     <form
       onSubmit={async (e) => {
@@ -550,13 +635,15 @@ export function FilterForm({
           name: name.trim(),
           query: value.trim(),
           token,
+          ...(slug.trim() ? { slug: slug.trim().toLowerCase() } : {}),
           ...(icon ? { icon } : {}),
           ...(color ? { color } : {}),
         };
         try {
-          await api.upsertFilter(f);
-          apply(f);
-          update(f);
+          const saved = await api.upsertFilter(f);
+          apply(saved);
+          update(saved);
+          if (saved.slug) setSlug(saved.slug);
           fail("");
           if (!token) close();
         } catch (err) {
@@ -631,6 +718,17 @@ export function FilterForm({
             </p>
           )}
           {link && token === current?.token && (
+            <>
+            <label>
+              Link slug
+              <input
+                aria-label="Link slug"
+                value={slug}
+                maxLength={60}
+                spellCheck={false}
+                onChange={(e) => setSlug(e.target.value.toLowerCase())}
+              />
+            </label>
             <div className="row">
               <input
                 aria-label="Public URL"
@@ -654,6 +752,7 @@ export function FilterForm({
                 {copied ? "Copied" : "Copy"}
               </button>
             </div>
+            </>
           )}
         </>
       )}

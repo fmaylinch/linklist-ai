@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import {
   createStore,
+  ensureHandles,
   migrateSqlite,
   postgresMigrate,
   postgresSchema,
@@ -89,6 +90,7 @@ async function initialize() {
       migration.toBeAddedIndexes.length
     )
       await migration.runMigrations();
+    await ensureHandles(local, pool);
   } finally {
     if (lock) {
       try {

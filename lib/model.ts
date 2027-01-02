@@ -102,6 +102,7 @@ export const filterSchema = z
     name: z.string().trim().min(1).max(64),
     query: z.string().trim().min(1).max(512),
     token: z.uuid().nullable(),
+    slug: z.string().trim().min(1).max(60).nullable().optional(),
     icon: tagIcon,
     color: tagColor,
     // Old clients and snapshots can still contain this restriction. Removing
