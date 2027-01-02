@@ -798,6 +798,19 @@ test("private accounts, edits, conflict handling and revocable public links", as
     ]),
   );
   const url = await dialog.getByLabel("Public URL").inputValue();
+  const sharedHtml = await (await page.request.get(url)).text();
+  expect(sharedHtml).toContain("<title>Albums · Reader</title>");
+  expect(sharedHtml).toContain('property="og:title" content="Albums · Reader"');
+  expect(sharedHtml).toContain(
+    'property="og:description" content="Reader&#x27;s shared list on MayLinks · 1 item"',
+  );
+  expect(sharedHtml).toContain('name="twitter:title" content="Albums · Reader"');
+  expect(sharedHtml).toMatch(
+    /property="og:image" content="https?:\/\/[^"]+\/opengraph-image/,
+  );
+  expect(sharedHtml).not.toMatch(/\/share\/[^"]+\/opengraph-image/);
+  expect(sharedHtml).toContain('name="twitter:card" content="summary_large_image"');
+  expect(sharedHtml).not.toContain(email);
   const visitor = await browser.newPage();
   await visitor.goto(url);
   await expect(visitor.locator("article")).toHaveCount(1);
@@ -1124,4 +1137,58 @@ test("signed-in tag icon and color edits close without a false busy error", asyn
       }),
     ]),
   );
+});
+
+
+function meta(html: string, key: string) {
+  const property = html.match(
+    new RegExp(
+      `<meta[^>]+(?:property|name)="${key}"[^>]+content="([^"]+)"`,
+      "i",
+    ),
+  );
+  const reversed = html.match(
+    new RegExp(
+      `<meta[^>]+content="([^"]+)"[^>]+(?:property|name)="${key}"`,
+      "i",
+    ),
+  );
+  return property?.[1] || reversed?.[1] || "";
+}
+
+test("link previews expose absolute Open Graph and Twitter metadata", async ({
+  request,
+}) => {
+  const home = await request.get("/");
+  expect(home.ok()).toBe(true);
+  const html = await home.text();
+  expect(meta(html, "og:title")).toBe("MayLinks");
+  expect(meta(html, "og:description")).toBe(
+    "A personal library for your links.",
+  );
+  const image = meta(html, "og:image");
+  expect(image).toMatch(/^https?:\/\//);
+  expect(meta(html, "twitter:card")).toBe("summary_large_image");
+  const preview = await request.get(new URL(image).pathname);
+  expect(preview.status()).toBe(200);
+  expect(preview.headers()["content-type"]).toContain("image/png");
+  const png = await preview.body();
+  expect(png.subarray(0, 8)).toEqual(
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  );
+  expect(png.readUInt32BE(16)).toBe(1200);
+  expect(png.readUInt32BE(20)).toBe(630);
+  expect(png.length).toBeLessThan(300 * 1024);
+
+  const missing = await request.get(
+    "/share/00000000-0000-4000-8000-000000000000",
+  );
+  expect(missing.ok()).toBe(true);
+  const missingHtml = await missing.text();
+  expect(meta(missingHtml, "og:title")).toBe("MayLinks");
+  expect(meta(missingHtml, "og:image")).toMatch(
+    /^https?:\/\/[^"]+\/opengraph-image/,
+  );
+  expect(meta(missingHtml, "og:image")).not.toContain("/share/");
+  expect(meta(missingHtml, "twitter:card")).toBe("summary_large_image");
 });
