@@ -100,10 +100,10 @@ async function initialize() {
           async before(user) {
             const problem = usernameError(user.name);
             if (problem)
-              throw APIError.from("BAD_REQUEST", { message: problem });
+              throw new APIError("BAD_REQUEST", { message: problem });
             const username = validUsername(user.name)!;
             if (await usernameTaken(username))
-              throw APIError.from("BAD_REQUEST", {
+              throw new APIError("BAD_REQUEST", {
                 message: "That username is taken.",
               });
             return { data: { ...user, name: username } };
