@@ -798,6 +798,11 @@ test("private accounts, edits, conflict handling and revocable public links", as
     ]),
   );
   const url = await dialog.getByLabel("Public URL").inputValue();
+  const sharedHtml = await (await page.request.get(url)).text();
+  expect(sharedHtml).toContain('property="og:title" content="Albums · MayLinks"');
+  expect(sharedHtml).toContain('property="og:description" content="1 shared item"');
+  expect(sharedHtml).toMatch(/property="og:image" content="https?:\/\//);
+  expect(sharedHtml).toContain('name="twitter:card" content="summary_large_image"');
   const visitor = await browser.newPage();
   await visitor.goto(url);
   await expect(visitor.locator("article")).toHaveCount(1);
@@ -1144,7 +1149,6 @@ function meta(html: string, key: string) {
 }
 
 test("link previews expose absolute Open Graph and Twitter metadata", async ({
-  page,
   request,
 }) => {
   const home = await request.get("/");
@@ -1176,40 +1180,4 @@ test("link previews expose absolute Open Graph and Twitter metadata", async ({
   expect(meta(missingHtml, "og:title")).toBe("MayLinks");
   expect(meta(missingHtml, "og:image")).toMatch(/^https?:\/\//);
   expect(meta(missingHtml, "twitter:card")).toBe("summary_large_image");
-
-  const email = randomUUID() + "@example.com";
-  const password = randomUUID();
-  await page.goto("/");
-  await page.getByRole("button", { name: /New to MayLinks/ }).click();
-  await page.getByLabel("Name", { exact: true }).fill("Reader");
-  await page.getByLabel("Email", { exact: true }).fill(email);
-  await page.getByLabel("Password", { exact: true }).fill(password);
-  await page
-    .getByRole("button", { name: "Create account", exact: true })
-    .click();
-  await expect(page.getByText("Your library is empty")).toBeVisible();
-  await page.getByText("Add link", { exact: true }).click();
-  await page
-    .getByLabel("Link", { exact: true })
-    .fill("https://example.com/shared");
-  await page.getByText("Enter details manually").click();
-  await page.getByLabel("Title", { exact: true }).fill("Shared album");
-  await page.getByLabel("Tags", { exact: true }).fill("music");
-  await page.getByText("Save item", { exact: true }).click();
-  await expect(page.locator("article")).toHaveCount(1);
-  await page.getByPlaceholder("e.g. word or .tag").fill(".music");
-  await page.getByRole("button", { name: "Save filter" }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Name", { exact: true }).fill("Albums");
-  await dialog.getByLabel("Filter").fill(".music");
-  await dialog.getByText("Public link").click();
-  await dialog.getByText("Save and share").click();
-  const url = await dialog.getByLabel("Public URL").inputValue();
-  const shared = await request.get(url);
-  expect(shared.ok()).toBe(true);
-  const sharedHtml = await shared.text();
-  expect(meta(sharedHtml, "og:title")).toBe("Albums · MayLinks");
-  expect(meta(sharedHtml, "og:description")).toBe("1 shared item");
-  expect(meta(sharedHtml, "og:image")).toMatch(/^https?:\/\//);
-  expect(meta(sharedHtml, "twitter:card")).toBe("summary_large_image");
 });
