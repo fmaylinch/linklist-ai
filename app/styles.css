@@ -426,24 +426,19 @@ aside .brand {
   min-width: 0;
 }
 .shareByline {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
+  margin: 0;
   color: var(--muted);
   font-size: 14px;
   font-weight: 500;
-  text-decoration: none;
   max-width: 100%;
 }
-.shareByline:hover,
-.shareByline:focus-visible {
-  color: var(--ink);
+.shareByline a {
+  color: inherit;
   text-decoration: underline;
 }
-.shareBylineAvatar {
-  width: 22px;
-  height: 22px;
-  font-size: 10px;
+.shareByline a:hover,
+.shareByline a:focus-visible {
+  color: var(--ink);
 }
 h1,
 h2,
