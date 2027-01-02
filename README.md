@@ -43,4 +43,3 @@ Mint a personal `ll_â€¦` token in Settings and send `Authorization: Bearer ll_â€
 - Restrict registration or add email verification and password recovery
 - Library export/import
 - Tolerate removed Lucide tag icons
-- Prune old service worker caches
