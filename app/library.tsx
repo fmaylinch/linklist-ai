@@ -260,12 +260,12 @@ export default function Library({
   const sharedBy =
     share && share !== "unavailable" ? share.username : "";
   const byline = sharedBy ? (
-    <a className="shareByline" href={"/u/" + sharedBy}>
-      <span className="avatar shareBylineAvatar" aria-hidden="true">
-        {sharedBy.slice(0, 2).toUpperCase()}
-      </span>
-      Shared by @{sharedBy}
-    </a>
+    <p className="shareByline">
+      Shared by{" "}
+      <a href={"/u/" + sharedBy} target="_blank" rel="noopener">
+        @{sharedBy}
+      </a>
+    </p>
   ) : null;
   const titleBlock = () => (
     <div className="headingTitle">

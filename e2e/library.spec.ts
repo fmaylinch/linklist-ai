@@ -906,14 +906,18 @@ test("private accounts, edits, conflict handling and revocable public links", as
   readable.pathname = "/u/" + renamed + "/music";
   await page.getByRole("button", { name: "Manage Albums" }).click();
   await expect(dialog.getByLabel("Public URL")).toHaveValue(readable.href);
-  await expect(page.getByRole("link", { name: /Shared by @/ })).toHaveCount(0);
+  await expect(page.locator(".shareByline")).toHaveCount(0);
   const visitor = await browser.newPage();
   await visitor.goto(readable.href);
-  const byline = visitor.getByRole("link", {
-    name: "Shared by @" + renamed,
-  });
-  await expect(byline).toBeVisible();
-  await expect(byline).toHaveAttribute("href", "/u/" + renamed);
+  const byline = visitor.locator(".heading.desktop .shareByline");
+  await expect(byline).toHaveText("Shared by @" + renamed);
+  await expect(byline.locator("a")).toHaveCount(1);
+  const profileLink = byline.getByRole("link", { name: "@" + renamed });
+  await expect(profileLink).toBeVisible();
+  await expect(profileLink).toHaveAttribute("href", "/u/" + renamed);
+  await expect(profileLink).toHaveAttribute("target", "_blank");
+  await expect(profileLink).toHaveAttribute("rel", "noopener");
+  await expect(profileLink).toHaveCSS("text-decoration-line", "underline");
   await expect(visitor.locator("article")).toHaveCount(1);
   await expect(visitor.locator(".cards")).not.toHaveClass(/rows/);
   await visitor.getByRole("button", { name: "List view" }).click();
