@@ -711,6 +711,34 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
     };
   }
 
+  async function findPublicPreview(token: string) {
+    const shared = await findPublic(token);
+    if (!shared) return null;
+    const filter = (
+      await db.run("SELECT owner_id FROM linklist_filters WHERE token=$1", [
+        token,
+      ])
+    ).rows[0];
+    let ownerName = "";
+    try {
+      const user = filter
+        ? (
+            await db.run("SELECT name FROM linklist_user WHERE id=$1", [
+              String(filter.owner_id),
+            ])
+          ).rows[0]
+        : null;
+      ownerName = String(user?.name ?? "").trim();
+    } catch {
+      ownerName = "";
+    }
+    return {
+      name: shared.name,
+      ownerName,
+      count: shared.library.items.length,
+    };
+  }
+
   async function createApiToken(owner: string, name: string) {
     const id = randomUUID();
     const token = mintToken();
@@ -870,6 +898,7 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
     reorderTags,
     reorderFilters,
     findPublic,
+    findPublicPreview,
     createApiToken,
     listApiTokens,
     revokeApiToken,
