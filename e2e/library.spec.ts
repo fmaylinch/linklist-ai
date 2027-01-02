@@ -20,6 +20,9 @@ test("guest library, motion, filtering, custom tags and offline reload", async (
   await expect(page.locator(".heading.desktop .headingLine > span")).toHaveText("6");
   await expect(page.locator("aside .brand")).toContainText("MayLinks");
   await expect(page.locator("aside .brand small")).toHaveText("v" + version);
+  await expect(page.locator("aside a.brand")).toHaveAttribute("href", "/");
+  await expect(page.locator("aside a.brand")).not.toHaveAttribute("target", "_blank");
+  await expect(page.locator("aside a.brand")).toHaveCSS("text-decoration-line", "none");
   await expect(page.getByRole("button", { name: /favorite/i })).toHaveCount(0);
   await page.screenshot({ path: "test-results/library.png", fullPage: true });
   await page.getByText("In Rainbows", { exact: true }).click();
@@ -125,6 +128,8 @@ test("guest library, motion, filtering, custom tags and offline reload", async (
   await page.waitForTimeout(500);
   await expect(page.locator("header .brand")).toContainText("MayLinks");
   await expect(page.locator("header .brand small")).toBeVisible();
+  await expect(page.locator("header a.brand")).toHaveAttribute("href", "/");
+  await expect(page.locator("header a.brand")).toHaveCSS("text-decoration-line", "none");
   await page.screenshot({ path: "test-results/mobile.png", fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,
@@ -914,6 +919,11 @@ test("private accounts, edits, conflict handling and revocable public links", as
   await expect(page.locator(".shareByline")).toHaveCount(0);
   const visitor = await browser.newPage();
   await visitor.goto(readable.href);
+  await expect(visitor.locator("aside a.brand")).toHaveAttribute("href", "/");
+  await expect(visitor.locator("aside a.brand")).toHaveCSS(
+    "text-decoration-line",
+    "none",
+  );
   const byline = visitor.locator(".heading.desktop .shareByline");
   await expect(byline).toHaveText("Shared by @" + renamed);
   await expect(byline.locator("a")).toHaveCount(1);

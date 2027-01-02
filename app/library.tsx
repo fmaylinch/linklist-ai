@@ -498,9 +498,7 @@ export default function Library({
         )}
         <aside className={drawer ? "open" : ""}>
           <div className="row between">
-            <a href="/">
-              <Brand />
-            </a>
+            <Brand />
             <button
               className="mobile square"
               onClick={() => menu(false)}
