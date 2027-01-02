@@ -811,6 +811,47 @@ test("private accounts, edits, conflict handling and revocable public links", as
   expect(sharedHtml).not.toMatch(/\/share\/[^"]+\/opengraph-image/);
   expect(sharedHtml).toContain('name="twitter:card" content="summary_large_image"');
   expect(sharedHtml).not.toContain(email);
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(
+    page.getByRole("button", { name: "Account and appearance" }),
+  ).toHaveText("RE");
+  await page.getByRole("button", { name: "Account and appearance" }).click();
+  const settings = page.getByRole("dialog");
+  await expect(settings.getByLabel("Name", { exact: true })).toHaveValue(
+    "Reader",
+  );
+  await settings.getByLabel("Name", { exact: true }).fill("   ");
+  await settings.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(settings.getByRole("alert")).toContainText(
+    "Enter a name of 1 to 60 characters.",
+  );
+  await settings.getByLabel("Name", { exact: true }).fill("Ferran");
+  await settings.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(settings.getByRole("status")).toContainText("Name saved.");
+  await page.screenshot({ path: "test-results/settings-name.png" });
+  await settings.getByRole("button", { name: "Close" }).click();
+  await expect(
+    page.getByRole("button", { name: "Account and appearance" }),
+  ).toHaveText("FE");
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Account and appearance" }),
+  ).toHaveText("FE");
+  expect((await (await page.request.get("/api/library")).json()).user.name).toBe(
+    "Ferran",
+  );
+  const renamedHtml = await (await page.request.get(url)).text();
+  expect(renamedHtml).toContain("<title>Albums · Ferran</title>");
+  expect(renamedHtml).toContain(
+    'property="og:title" content="Albums · Ferran"',
+  );
+  expect(renamedHtml).toContain(
+    'property="og:description" content="Ferran&#x27;s shared list on MayLinks · 1 item"',
+  );
+  expect(renamedHtml).not.toContain("Albums · Reader");
+  expect(renamedHtml).not.toContain("Reader&#x27;s shared list");
+  await page.getByRole("button", { name: "Manage Albums" }).click();
+  await expect(dialog.getByLabel("Public URL")).toHaveValue(url);
   const visitor = await browser.newPage();
   await visitor.goto(url);
   await expect(visitor.locator("article")).toHaveCount(1);

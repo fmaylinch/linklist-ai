@@ -864,6 +864,15 @@ html[data-view="list"] .cards .copy .chips {
   gap: 16px;
   margin-top: 22px;
 }
+.nameForm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+}
+.nameForm .soft {
+  align-self: flex-start;
+}
 .tokenPanel {
   display: flex;
   flex-direction: column;

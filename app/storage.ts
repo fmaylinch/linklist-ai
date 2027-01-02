@@ -243,6 +243,12 @@ export function useLibrary(share?: string) {
       ),
   };
 
+  async function rename(name: string) {
+    if (!state?.user) throw Error("Sign in to change your name.");
+    const snapshot = { ...state, user: { ...state.user, name } };
+    set(snapshot);
+    await cache.put({ key: "signed-in", snapshot }).catch(() => {});
+  }
   async function logout() {
     await request("auth/sign-out", "POST", {});
     await cache.delete("signed-in").catch(() => {});
@@ -257,5 +263,5 @@ export function useLibrary(share?: string) {
     window.addEventListener("storage", reload);
     return () => window.removeEventListener("storage", reload);
   }, [share]);
-  return { state, api, logout, offline, failure };
+  return { state, api, logout, rename, offline, failure };
 }
