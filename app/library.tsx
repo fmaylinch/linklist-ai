@@ -68,11 +68,18 @@ import {
 import { useLibrary } from "./storage";
 import { SortableList, SortableRow } from "./reorder";
 import { Brand, Cover, Lightbox, Mark, Modal, errorText } from "./ui";
-import { Account, ApiTokens, FilterForm, TagForm, ItemForm } from "./forms";
+import {
+  Account,
+  ApiTokens,
+  DisplayName,
+  FilterForm,
+  TagForm,
+  ItemForm,
+} from "./forms";
 
 type Panel = "account" | "login" | "item" | "filter" | "tag";
 export default function Library({ share }: { share?: string }) {
-  const { state, api, logout, offline, failure } = useLibrary(share);
+  const { state, api, logout, rename, offline, failure } = useLibrary(share);
   const [query, search] = useState(""),
     [selected, select] = useState(""),
     [limitTags, limit] = useState(true);
@@ -1159,6 +1166,7 @@ export default function Library({ share }: { share?: string }) {
                 )}
                 {user && (
                   <>
+                    <DisplayName name={user.name} save={rename} />
                     <p className="row">
                       <Lock size={16} />
                       {user.email}
