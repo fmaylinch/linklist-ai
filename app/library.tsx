@@ -254,6 +254,9 @@ export default function Library({
       ? "Items"
       : state.sharedName || "Shared items"
     : active?.name || (filtered ? "Items" : "All items");
+  const countLabel = filtered
+    ? results.length + "/" + lib.items.length
+    : String(results.length);
   const sharedBy =
     share && share !== "unavailable" ? share.username : "";
   const byline = sharedBy ? (
@@ -273,9 +276,6 @@ export default function Library({
       </div>
     </div>
   );
-  const countLabel = filtered
-    ? results.length + "/" + lib.items.length
-    : String(results.length);
   function apply(f?: Saved) {
     select(f?.id || "");
     search(f?.query || "");
