@@ -28,6 +28,7 @@ import {
 import { IconPicker } from "./icon-picker";
 import { Mark, Cover, errorText } from "./ui";
 import { request, type LibraryAPI } from "./storage";
+import { usernameError } from "../lib/handles";
 type Editor = {
   lib: Library;
   api: LibraryAPI;
@@ -90,11 +91,23 @@ export function Account({
         wait(true);
         set("");
         try {
-          await request(
-            "auth/" + (signUp ? "sign-up" : "sign-in") + "/email",
-            "POST",
-            fields,
-          );
+          if (signUp) {
+            const username = String(fields.username ?? "")
+              .trim()
+              .toLowerCase();
+            const problem = usernameError(username);
+            if (problem) throw Error(problem);
+            await request("auth/sign-up/email", "POST", {
+              name: username,
+              email: fields.email,
+              password: fields.password,
+            });
+          } else {
+            await request("auth/sign-in/email", "POST", {
+              email: fields.email,
+              password: fields.password,
+            });
+          }
           const session = await request("auth/get-session");
           if (!session?.user)
             throw Error(
@@ -126,8 +139,14 @@ export function Account({
       )}
       {signUp && (
         <label>
-          Name
-          <input name="name" autoComplete="name" required maxLength={70} />
+          Username
+          <input
+            name="username"
+            autoComplete="username"
+            required
+            maxLength={30}
+            spellCheck={false}
+          />
         </label>
       )}
       <label>
@@ -196,61 +215,6 @@ function formatWhen(ms: number) {
   });
 }
 
-export function DisplayName({
-  name,
-  save,
-}: {
-  name: string;
-  save: (name: string) => Promise<void>;
-}) {
-  const [value, setValue] = useState(name);
-  const [message, setMessage] = useState("");
-  const [error, fail] = useState("");
-  const [busy, wait] = useState(false);
-  return (
-    <form
-      className="nameForm"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        const next = value.trim();
-        if (!next || next.length > 60) {
-          setMessage("");
-          fail("Enter a name of 1 to 60 characters.");
-          return;
-        }
-        wait(true);
-        fail("");
-        setMessage("");
-        try {
-          const result = await request("account", "POST", { name: next });
-          await save(result.name);
-          setValue(result.name);
-          setMessage("Name saved.");
-        } catch (err) {
-          fail(errorText(err));
-        } finally {
-          wait(false);
-        }
-      }}
-    >
-      <label>
-        Name
-        <input
-          name="name"
-          autoComplete="name"
-          maxLength={60}
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-        />
-      </label>
-      <Failure message={error} />
-      {message && <p role="status">{message}</p>}
-      <button className="soft" disabled={busy}>
-        Save
-      </button>
-    </form>
-  );
-}
 export function UsernameField({
   username,
   save,
@@ -325,7 +289,7 @@ export function UsernameField({
       <Failure message={error} />
       {message && <p role="status">{message}</p>}
       <button className="soft" disabled={busy}>
-        Save username
+        Save
       </button>
     </form>
   );

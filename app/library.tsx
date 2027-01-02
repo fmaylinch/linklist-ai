@@ -71,7 +71,6 @@ import { Brand, Cover, Lightbox, Mark, Modal, errorText } from "./ui";
 import {
   Account,
   ApiTokens,
-  DisplayName,
   UsernameField,
   FilterForm,
   TagForm,
@@ -84,7 +83,7 @@ export default function Library({
 }: {
   share?: PublicShare;
 }) {
-  const { state, api, logout, rename, renameUsername, offline, failure } =
+  const { state, api, logout, renameUsername, offline, failure } =
     useLibrary(share);
   const [query, search] = useState(""),
     [selected, select] = useState(""),
@@ -465,7 +464,7 @@ export default function Library({
       aria-label="Account and appearance"
       onClick={() => show("account")}
     >
-      {user ? user.name.slice(0, 2).toUpperCase() : <UserRound size={19} />}
+      {user ? (user.username || "").slice(0, 2).toUpperCase() : <UserRound size={19} />}
     </button>
   );
   return (
@@ -646,7 +645,7 @@ export default function Library({
             {profile}
             <button onClick={() => show("account")}>
               <span>
-                {user?.name || (share ? "Appearance" : "Guest library")}
+                {user?.username || (share ? "Appearance" : "Guest library")}
               </span>
               <ChevronDown size={16} />
             </button>
@@ -1173,7 +1172,6 @@ export default function Library({
                 )}
                 {user && (
                   <>
-                    <DisplayName name={user.name} save={rename} />
                     <UsernameField
                       username={user.username || ""}
                       save={renameUsername}

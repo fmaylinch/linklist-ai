@@ -27,10 +27,10 @@ export async function generateMetadata({
   const { username } = await params;
   const loaded = await loadProfile(username);
   const title = loaded
-    ? profileTitle(loaded.profile.name, loaded.profile.username)
+    ? profileTitle(loaded.profile.username)
     : "MayLinks";
   const description = loaded
-    ? profileDescription(loaded.profile.name, loaded.lists.length)
+    ? profileDescription(loaded.profile.username, loaded.lists.length)
     : "A personal library for your links.";
   return {
     title,
@@ -61,14 +61,14 @@ export default async function Profile({
   const loaded = await loadProfile(username);
   // Renamed or unknown profiles use the same unavailable view as a revoked share.
   if (!loaded) return <Library share="unavailable" />;
-  const initials = loaded.profile.name.trim().slice(0, 2).toUpperCase() || "?";
+  const initials =
+    loaded.profile.username.trim().slice(0, 2).toUpperCase() || "?";
   return (
     <main className="profilePage">
       <div className="avatar profileAvatar" aria-hidden="true">
         {initials}
       </div>
-      <h1>{loaded.profile.name}</h1>
-      <p className="hint">@{loaded.profile.username}</p>
+      <h1>@{loaded.profile.username}</h1>
       {loaded.lists.length ? (
         <ul className="profileLists">
           {loaded.lists.map((list) => (

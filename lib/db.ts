@@ -825,9 +825,9 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
     let ownerName = "";
     try {
       const user = (
-        await db.run("SELECT name FROM linklist_user WHERE id=$1", [owner])
+        await db.run("SELECT username FROM linklist_user WHERE id=$1", [owner])
       ).rows[0];
-      ownerName = String(user?.name ?? "").trim();
+      ownerName = String(user?.username ?? "").trim();
     } catch {
       ownerName = "";
     }
@@ -914,7 +914,6 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
       : await ensureUsername(id);
     return {
       id: String(row.id),
-      name: String(row.name),
       email: String(row.email),
       username,
     };
@@ -948,8 +947,8 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
       30,
     );
     await db.run(
-      "UPDATE linklist_user SET username=$1 WHERE id=$2 AND (username IS NULL OR username='')",
-      [username, owner],
+      "UPDATE linklist_user SET username=$1, name=$2 WHERE id=$3 AND (username IS NULL OR username='')",
+      [username, username, owner],
     );
     const saved = (
       await db.run("SELECT username FROM linklist_user WHERE id=$1", [owner])
@@ -973,10 +972,10 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
       if (value === current) return value;
       const taken = await takenUsernames(exec, owner);
       if (taken.has(value)) throw Error("That username is taken.");
-      await exec.run("UPDATE linklist_user SET username=$1 WHERE id=$2", [
-        value,
-        owner,
-      ]);
+      await exec.run(
+        "UPDATE linklist_user SET username=$1, name=$2 WHERE id=$3",
+        [value, value, owner],
+      );
       return value;
     });
   }
@@ -995,7 +994,6 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
     if (!current) return null;
     return {
       id: String(current.id),
-      name: String(current.name ?? ""),
       username: String(current.username),
     };
   }
@@ -1213,6 +1211,9 @@ export async function ensureHandles(
     }
     await db.run(
       "CREATE UNIQUE INDEX IF NOT EXISTS linklist_user_username ON linklist_user (username)",
+    );
+    await db.run(
+      "UPDATE linklist_user SET name=username WHERE username IS NOT NULL AND name != username",
     );
   }
   const shared = (

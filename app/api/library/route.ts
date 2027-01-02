@@ -9,7 +9,6 @@ export async function GET(req: Request) {
       ? {
           user: {
             id: profile.id,
-            name: profile.name,
             email: profile.email,
             username: profile.username,
           },

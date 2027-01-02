@@ -1,19 +1,15 @@
-/** Public share previews use the Better Auth display name and never the email. */
-export function ownerDisplayName(name: unknown) {
-  const value = String(name ?? "")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (!value || value.includes("@")) return "";
-  return value;
-}
-
-export function sharePreviewTitle(filterName: string, ownerName: string) {
-  const owner = ownerDisplayName(ownerName);
+/** Public share previews use the owner's username and never the email. */
+export function sharePreviewTitle(filterName: string, username: string) {
+  const owner = String(username ?? "")
+    .trim()
+    .toLowerCase();
   return owner ? filterName + " · " + owner : filterName;
 }
 
-export function sharePreviewDescription(ownerName: string, count: number) {
-  const owner = ownerDisplayName(ownerName);
+export function sharePreviewDescription(username: string, count: number) {
+  const owner = String(username ?? "")
+    .trim()
+    .toLowerCase();
   const items = count === 1 ? "1 item" : count + " items";
   if (!owner) return "Shared list on MayLinks · " + items;
   const possessive = /s$/i.test(owner) ? owner + "'" : owner + "'s";

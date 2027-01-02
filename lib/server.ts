@@ -1,4 +1,5 @@
 import { betterAuth } from "better-auth";
+import { APIError } from "better-auth/api";
 import { getMigrations } from "better-auth/db/migration";
 import { Pool } from "pg";
 import { DatabaseSync } from "node:sqlite";
@@ -13,6 +14,7 @@ import {
   sqliteSchema,
 } from "./db.ts";
 import { bearerToken } from "./tokens.ts";
+import { usernameError, validUsername } from "./handles.ts";
 
 const directory = process.env.LINKLIST_LOCAL_DIR || ".local";
 /** Prefer explicit verify-full so node-pg does not warn on sslmode=require aliases. */
@@ -56,6 +58,28 @@ async function initialize() {
     (host
       ? "https://" + host
       : "http://localhost:" + (process.env.PORT || 3000));
+  const usernameTaken = async (username: string) => {
+    if (local) {
+      const columns = local.prepare("PRAGMA table_info(linklist_user)").all() as {
+        name: string;
+      }[];
+      if (!columns.some((entry) => entry.name === "username")) return false;
+      return Boolean(
+        local
+          .prepare("SELECT id FROM linklist_user WHERE username=?")
+          .get(username),
+      );
+    }
+    const columns = await pool!.query(
+      "SELECT 1 FROM information_schema.columns WHERE table_name='linklist_user' AND column_name='username'",
+    );
+    if (!columns.rowCount) return false;
+    const taken = await pool!.query(
+      "SELECT id FROM linklist_user WHERE username=$1",
+      [username],
+    );
+    return Boolean(taken.rowCount);
+  };
   const auth = betterAuth({
     database: pool ?? local!,
     secret: process.env.BETTER_AUTH_SECRET || localSecret(),
@@ -70,6 +94,38 @@ async function initialize() {
       maxPasswordLength: 128,
     },
     rateLimit: { enabled: true },
+    databaseHooks: {
+      user: {
+        create: {
+          async before(user) {
+            const problem = usernameError(user.name);
+            if (problem)
+              throw APIError.from("BAD_REQUEST", { message: problem });
+            const username = validUsername(user.name)!;
+            if (await usernameTaken(username))
+              throw APIError.from("BAD_REQUEST", {
+                message: "That username is taken.",
+              });
+            return { data: { ...user, name: username } };
+          },
+          async after(user) {
+            const username = validUsername(user.name);
+            if (!username) return;
+            if (local)
+              local
+                .prepare(
+                  "UPDATE linklist_user SET username=?, name=? WHERE id=?",
+                )
+                .run(username, username, user.id);
+            else
+              await pool!.query(
+                "UPDATE linklist_user SET username=$1, name=$2 WHERE id=$3",
+                [username, username, user.id],
+              );
+          },
+        },
+      },
+    },
   });
   // Serialize first-use initialization across concurrent serverless instances.
   const lock = await pool?.connect();

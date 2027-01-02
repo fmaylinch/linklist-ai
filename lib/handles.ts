@@ -109,14 +109,12 @@ export function dedupeHandle(base: string, taken: Set<string>, max: number) {
   throw new Error("Could not allocate a unique name.");
 }
 
-export function profileTitle(name: string, username: string) {
-  const display = name.trim() || username;
-  return display + " (@" + username + ") · MayLinks";
+export function profileTitle(username: string) {
+  return "@" + username + " · MayLinks";
 }
 
-export function profileDescription(name: string, count: number) {
-  const display = name.trim() || "This user";
-  const possessive = /s$/i.test(display) ? display + "'" : display + "'s";
+export function profileDescription(username: string, count: number) {
+  const possessive = /s$/i.test(username) ? username + "'" : username + "'s";
   const lists = count === 1 ? "1 list" : count + " lists";
   return possessive + " public lists on MayLinks · " + lists;
 }

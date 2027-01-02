@@ -1,9 +1,10 @@
 import { usernameError, validUsername } from "../../../lib/handles";
-import { db, error, sessionUser } from "../../../lib/server";
+import { configured, db, error, sessionUser } from "../../../lib/server";
 
 export async function GET(req: Request) {
+  if (!configured())
+    return error("Connect a database to check a username.", 503);
   const user = await sessionUser(req);
-  if (!user) return error("Sign in to check a username.", 401);
   const raw = new URL(req.url).searchParams.get("username") ?? "";
   const problem = usernameError(raw);
   if (problem)
@@ -14,7 +15,7 @@ export async function GET(req: Request) {
   const username = validUsername(raw)!;
   const available = await (await db()).store.usernameAvailable(
     username,
-    user.id,
+    user?.id,
   );
   return Response.json(
     {

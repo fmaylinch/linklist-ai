@@ -38,13 +38,10 @@ test("usernames and list slugs follow the public handle rules", () => {
   assert.equal(usernameFromName("Ferran Maylinch"), "ferran-maylinch");
   assert.equal(usernameFromName("Al"), "user");
   assert.equal(dedupeHandle("ferran", new Set(["ferran"]), 30), "ferran-2");
+  assert.equal(profileTitle("ferran"), "@ferran · MayLinks");
   assert.equal(
-    profileTitle("Ferran", "ferran"),
-    "Ferran (@ferran) · MayLinks",
-  );
-  assert.equal(
-    profileDescription("Ferran", 2),
-    "Ferran's public lists on MayLinks · 2 lists",
+    profileDescription("ferran", 2),
+    "ferran's public lists on MayLinks · 2 lists",
   );
 });
 
@@ -75,6 +72,11 @@ test("renamed usernames and slugs are freed and old public URLs miss", async () 
   });
   assert.equal(saved?.slug, "film-tv");
   await db.setUsername("owner", "ferran-m");
+  assert.equal(
+    local.prepare("SELECT name, username FROM linklist_user WHERE id=?").get("owner")
+      .name,
+    "ferran-m",
+  );
   assert.equal(await db.resolveUsername("ferran"), null);
   assert.equal((await db.resolveUsername("ferran-m"))?.username, "ferran-m");
   assert.equal(await db.usernameAvailable("ferran", "other"), true);

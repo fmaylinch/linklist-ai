@@ -13,7 +13,7 @@ import {
 } from "../lib/model";
 import { sample } from "../lib/demo";
 
-type User = { name: string; email: string; id: string; username?: string };
+type User = { email: string; id: string; username: string };
 type Snapshot = {
   library: Library;
   user: User | null;
@@ -271,12 +271,6 @@ export function useLibrary(share?: PublicShare) {
       ),
   };
 
-  async function rename(name: string) {
-    if (!state?.user) throw Error("Sign in to change your name.");
-    const snapshot = { ...state, user: { ...state.user, name } };
-    set(snapshot);
-    await cache.put({ key: "signed-in", snapshot }).catch(() => {});
-  }
   async function renameUsername(username: string) {
     if (!state?.user) throw Error("Sign in to change your username.");
     const snapshot = { ...state, user: { ...state.user, username } };
@@ -297,5 +291,5 @@ export function useLibrary(share?: PublicShare) {
     window.addEventListener("storage", reload);
     return () => window.removeEventListener("storage", reload);
   }, [shareKey]);
-  return { state, api, logout, rename, renameUsername, offline, failure };
+  return { state, api, logout, renameUsername, offline, failure };
 }

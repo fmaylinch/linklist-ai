@@ -634,9 +634,10 @@ test("private accounts, edits, conflict handling and revocable public links", as
 }) => {
   const email = randomUUID() + "@example.com";
   const password = randomUUID();
+  const signupUsername = "reader-" + randomUUID().slice(0, 8);
   await page.goto("/");
   await page.getByRole("button", { name: /New to MayLinks/ }).click();
-  await page.getByLabel("Name", { exact: true }).fill("Reader");
+  await page.getByLabel("Username", { exact: true }).fill(signupUsername);
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page
@@ -817,7 +818,8 @@ test("private accounts, edits, conflict handling and revocable public links", as
   const url = await dialog.getByLabel("Public URL").inputValue();
   const libraryNow = await (await page.request.get("/api/library")).json();
   const username = libraryNow.user.username as string;
-  expect(username).toMatch(/^reader(?:-\d+)?$/);
+  expect(username).toBe(signupUsername);
+  expect(libraryNow.user.name).toBeUndefined();
   expect(url).toContain("/u/" + username + "/music");
   const albums = libraryNow.library.filters.find(
     (filter: { name: string }) => filter.name === "Albums",
@@ -830,12 +832,18 @@ test("private accounts, edits, conflict handling and revocable public links", as
   expect(publicApi.ok()).toBe(true);
   expect(await publicApi.json()).toMatchObject({ name: "Albums" });
   const sharedHtml = await (await page.request.get(url)).text();
-  expect(sharedHtml).toContain("<title>Albums · Reader</title>");
-  expect(sharedHtml).toContain('property="og:title" content="Albums · Reader"');
+  expect(sharedHtml).toContain("<title>Albums · " + username + "</title>");
   expect(sharedHtml).toContain(
-    'property="og:description" content="Reader&#x27;s shared list on MayLinks · 1 item"',
+    'property="og:title" content="Albums · ' + username + '"',
   );
-  expect(sharedHtml).toContain('name="twitter:title" content="Albums · Reader"');
+  expect(sharedHtml).toContain(
+    'property="og:description" content="' +
+      username +
+      '&#x27;s shared list on MayLinks · 1 item"',
+  );
+  expect(sharedHtml).toContain(
+    'name="twitter:title" content="Albums · ' + username + '"',
+  );
   expect(sharedHtml).toMatch(
     /property="og:image" content="https?:\/\/[^"]+\/opengraph-image/,
   );
@@ -845,44 +853,10 @@ test("private accounts, edits, conflict handling and revocable public links", as
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(
     page.getByRole("button", { name: "Account and appearance" }),
-  ).toHaveText("RE");
-  await page.getByRole("button", { name: "Account and appearance" }).click();
-  const settings = page.getByRole("dialog");
-  await expect(settings.getByLabel("Name", { exact: true })).toHaveValue(
-    "Reader",
-  );
-  await settings.getByLabel("Name", { exact: true }).fill("   ");
-  await settings.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(settings.getByRole("alert")).toContainText(
-    "Enter a name of 1 to 60 characters.",
-  );
-  await settings.getByLabel("Name", { exact: true }).fill("Ferran");
-  await settings.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(settings.getByRole("status")).toContainText("Name saved.");
-  await page.screenshot({ path: "test-results/settings-name.png" });
-  await settings.getByRole("button", { name: "Close" }).click();
-  await expect(
-    page.getByRole("button", { name: "Account and appearance" }),
-  ).toHaveText("FE");
-  await page.reload();
-  await expect(
-    page.getByRole("button", { name: "Account and appearance" }),
-  ).toHaveText("FE");
-  expect((await (await page.request.get("/api/library")).json()).user.name).toBe(
-    "Ferran",
-  );
-  const renamedHtml = await (await page.request.get(url)).text();
-  expect(renamedHtml).toContain("<title>Albums · Ferran</title>");
-  expect(renamedHtml).toContain(
-    'property="og:title" content="Albums · Ferran"',
-  );
-  expect(renamedHtml).toContain(
-    'property="og:description" content="Ferran&#x27;s shared list on MayLinks · 1 item"',
-  );
-  expect(renamedHtml).not.toContain("Albums · Reader");
-  expect(renamedHtml).not.toContain("Reader&#x27;s shared list");
+  ).toHaveText(username.slice(0, 2).toUpperCase());
   await page.getByRole("button", { name: "Account and appearance" }).click();
   const account = page.getByRole("dialog");
+  await expect(account.getByLabel("Name", { exact: true })).toHaveCount(0);
   await expect(account.getByLabel("Username", { exact: true })).toHaveValue(
     username,
   );
@@ -895,15 +869,20 @@ test("private accounts, edits, conflict handling and revocable public links", as
   await expect(account.getByRole("status")).toContainText(
     "Username available.",
   );
-  await account.getByRole("button", { name: "Save username" }).click();
+  await account.getByRole("button", { name: "Save", exact: true }).click();
   await expect(account.getByRole("status")).toContainText("Username saved.");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: "test-results/settings-username.png" });
   await account.getByRole("button", { name: "Close" }).click();
+  await expect(
+    page.getByRole("button", { name: "Account and appearance" }),
+  ).toHaveText(renamed.slice(0, 2).toUpperCase());
+  const renamedHtml = await (await page.request.get(url)).text();
+  expect(renamedHtml).toContain("<title>MayLinks</title>");
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto("/u/" + renamed);
-  await expect(page.getByRole("heading", { name: "Ferran" })).toBeVisible();
-  await expect(page.getByText("@" + renamed)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "@" + renamed })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ferran" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /Albums/ })).toContainText(
     "1 item",
   );
@@ -912,10 +891,10 @@ test("private accounts, edits, conflict handling and revocable public links", as
     await page.request.get("/u/" + renamed)
   ).text();
   expect(profileHtml).toContain(
-    "<title>Ferran (@" + renamed + ") · MayLinks</title>",
+    "<title>@" + renamed + " · MayLinks</title>",
   );
   expect(profileHtml).toContain(
-    "Ferran&#x27;s public lists on MayLinks · 1 list",
+    renamed + "&#x27;s public lists on MayLinks · 1 list",
   );
   await page.getByRole("link", { name: /Albums/ }).click();
   await expect(page).toHaveURL(new RegExp("/u/" + renamed + "/music$"));
@@ -988,7 +967,7 @@ test("private accounts, edits, conflict handling and revocable public links", as
   const created = await other.request.post(origin + "/api/auth/sign-up/email", {
     headers: { origin },
     data: {
-      name: "Other",
+      name: "other-" + randomUUID().slice(0, 8),
       email: randomUUID() + "@example.com",
       password: randomUUID(),
     },
@@ -1213,7 +1192,9 @@ test("signed-in tag icon and color edits close without a false busy error", asyn
   const password = randomUUID();
   await page.goto("/");
   await page.getByRole("button", { name: /New to MayLinks/ }).click();
-  await page.getByLabel("Name", { exact: true }).fill("Editor");
+  await page
+    .getByLabel("Username", { exact: true })
+    .fill("editor-" + randomUUID().slice(0, 8));
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page
