@@ -336,6 +336,27 @@ export default function Library({ share }: { share?: PublicShare }) {
     if (event.button === 0 && document.activeElement === input.current)
       event.preventDefault();
   }
+  function startToolbarPress(
+    name: string,
+    event: React.PointerEvent<HTMLButtonElement>,
+  ) {
+    // Mobile browsers can target a nearby button even when the finger
+    // landed in the gap. The later click already has adjusted coordinates.
+    if (event.pointerType === "touch") {
+      const { left, right, top, bottom } =
+        event.currentTarget.getBoundingClientRect();
+      if (
+        event.clientX < left ||
+        event.clientX >= right ||
+        event.clientY < top ||
+        event.clientY >= bottom
+      ) {
+        chipHeld.current = true;
+        return;
+      }
+    }
+    startChipPress(name, event);
+  }
   function startChipPress(
     name: string,
     e: React.PointerEvent,
@@ -844,13 +865,13 @@ export default function Library({ share }: { share?: PublicShare }) {
                           aria-pressed={queryHasTag(query, t.name)}
                           title={t.name}
                           tabIndex={row.mode === "tags" ? 0 : -1}
-                          onPointerDown={(e) => startChipPress(t.name, e)}
+                          onPointerDown={(e) => startToolbarPress(t.name, e)}
                           onPointerMove={moveChipPress}
                           onPointerUp={() => endChipPress()}
                           onPointerCancel={cancelChipPress}
                           onContextMenu={(e) => e.preventDefault()}
-                          onClick={() => {
-                            if (chipHeld.current) {
+                          onClick={(e) => {
+                            if (e.detail !== 0 && chipHeld.current) {
                               chipHeld.current = false;
                               return;
                             }

@@ -21,6 +21,19 @@ test("tag taps keep search active even when the query matches a saved filter", a
   const saved = page.getByRole("toolbar", { name: "Saved filters" });
   await expect(saved).toBeVisible();
   await search.tap();
+
+  // A touch in the gutter can be retargeted to a neighboring button.
+  const music = await page
+    .getByRole("button", { name: "Tag filter music" })
+    .boundingBox();
+  const next = await film.boundingBox();
+  const gap = (music!.x + music!.width + next!.x) / 2;
+  await page.touchscreen.tap(gap, next!.y + next!.height / 2);
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("");
+  await expect(film).toBeVisible();
+  await expect(page.locator("article")).toHaveCount(6);
+
   await film.tap();
   await expect(search).toBeFocused();
   await expect(search).toHaveValue(".film");
