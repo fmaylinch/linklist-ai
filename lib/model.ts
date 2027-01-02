@@ -101,7 +101,7 @@ export const filterSchema = z
     id: z.uuid(),
     name: z.string().trim().min(1).max(64),
     query: z.string().trim().min(1).max(512),
-    token: z.uuid().nullable(),
+    shared: z.boolean().default(false),
     slug: z.string().trim().min(1).max(60).nullable().optional(),
     icon: tagIcon,
     color: tagColor,
@@ -110,7 +110,7 @@ export const filterSchema = z
     favorites: z.boolean().optional(),
   })
   .transform(({ favorites, ...filter }) =>
-    favorites ? { ...filter, token: null } : filter,
+    favorites ? { ...filter, shared: false } : filter,
   );
 export const librarySchema = z.object({
   items: z.array(itemSchema).max(5000),
@@ -291,8 +291,8 @@ export function orQueryTag(query: string, name: string) {
     return joinQueryGroups(groups.filter((_, i) => !own.includes(i)));
   return joinQueryGroups([...groups, term]);
 }
-export function shared(lib: Library, token: string) {
-  const filter = lib.filters.find((f) => f.token === token);
+export function shared(lib: Library, id: string) {
+  const filter = lib.filters.find((f) => f.id === id && f.shared);
   if (!filter) return null;
   const items = isTagQuery(filter.query)
     ? lib.items.filter((i) => match(i, filter.query))
@@ -336,13 +336,13 @@ export function deleteTag(lib: Library, name: string) {
       const query = updateTagQuery(filter.query, name);
       if (query === filter.query) return [filter];
       filters++;
-      if (filter.token) links++;
+      if (filter.shared) links++;
       if (!query) {
         removed++;
         return [];
       }
       // Dropping a constraint must never publish additional items.
-      return [{ ...filter, query, token: null }];
+      return [{ ...filter, query, shared: false }];
     }),
   };
   return { library, items, filters, removed, links };

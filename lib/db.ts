@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS linklist_filters (
   owner_id TEXT NOT NULL,
   name TEXT NOT NULL,
   query TEXT NOT NULL,
-  token TEXT UNIQUE,
+  shared INTEGER NOT NULL DEFAULT 0,
   position INTEGER,
   icon TEXT,
   color TEXT,
@@ -126,6 +126,17 @@ ALTER TABLE linklist_filters ADD COLUMN IF NOT EXISTS position integer;
 ALTER TABLE linklist_filters ADD COLUMN IF NOT EXISTS icon text;
 ALTER TABLE linklist_filters ADD COLUMN IF NOT EXISTS color text;
 ALTER TABLE linklist_filters ADD COLUMN IF NOT EXISTS slug text;
+ALTER TABLE linklist_filters ADD COLUMN IF NOT EXISTS shared integer NOT NULL DEFAULT 0;
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_name='linklist_filters' AND column_name='token'
+  ) THEN
+    UPDATE linklist_filters SET shared = 1 WHERE token IS NOT NULL;
+    ALTER TABLE linklist_filters DROP COLUMN token;
+  END IF;
+END $$;
 CREATE UNIQUE INDEX IF NOT EXISTS linklist_filters_owner_slug
   ON linklist_filters (owner_id, slug);
 UPDATE linklist_tags AS target
@@ -180,6 +191,38 @@ export function migrateSqlite(local: DatabaseSync) {
   add("linklist_filters", "icon", "text");
   add("linklist_filters", "color", "text");
   add("linklist_filters", "slug", "text");
+  add("linklist_filters", "shared", "INTEGER NOT NULL DEFAULT 0");
+  const filterColumns = local.prepare("PRAGMA table_info(linklist_filters)").all() as {
+    name: string;
+  }[];
+  if (filterColumns.some((entry) => entry.name === "token")) {
+    // SQLite cannot DROP a UNIQUE column, so rebuild the table and keep every
+    // other filter field. Shared lists stay public from the old token.
+    local.exec(`
+      CREATE TABLE linklist_filters_new (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        query TEXT NOT NULL,
+        shared INTEGER NOT NULL DEFAULT 0,
+        position INTEGER,
+        icon TEXT,
+        color TEXT,
+        slug TEXT
+      );
+      INSERT INTO linklist_filters_new
+        (id,owner_id,name,query,shared,position,icon,color,slug)
+      SELECT id,owner_id,name,query,
+        CASE WHEN token IS NOT NULL AND token != '' THEN 1 ELSE 0 END,
+        position,icon,color,slug
+      FROM linklist_filters;
+      DROP TABLE linklist_filters;
+      ALTER TABLE linklist_filters_new RENAME TO linklist_filters;
+    `);
+    local.exec(
+      "CREATE INDEX IF NOT EXISTS linklist_filters_owner ON linklist_filters (owner_id)",
+    );
+  }
   local.exec(
     "CREATE UNIQUE INDEX IF NOT EXISTS linklist_filters_owner_slug ON linklist_filters (owner_id, slug)",
   );
@@ -234,6 +277,10 @@ function tagRow(row: Row): Tag {
 function parseLinks(value: unknown): Item["links"] {
   const raw = typeof value === "string" ? JSON.parse(value) : value;
   return itemSchema.shape.links.parse(raw);
+}
+
+function isShared(value: unknown) {
+  return value === true || value === 1 || value === "1" || value === "t";
 }
 
 function parseTagIds(value: unknown): string[] {
@@ -341,7 +388,7 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
     ).rows;
     const filters = (
       await db.run(
-        "SELECT id,name,query,token,icon,color,slug FROM linklist_filters WHERE owner_id=$1 ORDER BY position, name",
+        "SELECT id,name,query,shared,icon,color,slug FROM linklist_filters WHERE owner_id=$1 ORDER BY position, name",
         [owner],
       )
     ).rows;
@@ -359,7 +406,7 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
           id: String(row.id),
           name: String(row.name),
           query: String(row.query),
-          token: row.token == null ? null : String(row.token),
+          shared: isShared(row.shared),
         };
         if (row.icon) filter.icon = String(row.icon);
         if (row.color) filter.color = String(row.color);
@@ -595,8 +642,8 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
           continue;
         }
         await exec.run(
-          "UPDATE linklist_filters SET query=$1, token=NULL WHERE id=$2 AND owner_id=$3",
-          [query, String(filter.id), owner],
+          "UPDATE linklist_filters SET query=$1, shared=$2 WHERE id=$3 AND owner_id=$4",
+          [query, 0, String(filter.id), owner],
         );
       }
       await exec.run("DELETE FROM linklist_tags WHERE id=$1 AND owner_id=$2", [
@@ -632,7 +679,7 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
       ).rows[0];
       if (existing && String(existing.owner_id) !== owner) return null;
       let slug = existing?.slug == null ? null : String(existing.slug);
-      if (filter.token) {
+      if (filter.shared) {
         const requested = filter.slug ? validSlug(filter.slug) : null;
         if (filter.slug && !requested) throw Error("Enter a valid link slug.");
         if (requested && requested !== slug) {
@@ -649,12 +696,12 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
         }
       }
       await exec.run(
-        `INSERT INTO linklist_filters (id,owner_id,name,query,token,position,icon,color,slug)
+        `INSERT INTO linklist_filters (id,owner_id,name,query,shared,position,icon,color,slug)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
          ON CONFLICT(id) DO UPDATE SET
            name=excluded.name,
            query=excluded.query,
-           token=excluded.token,
+           shared=excluded.shared,
            icon=excluded.icon,
            color=excluded.color,
            slug=excluded.slug
@@ -664,7 +711,7 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
           owner,
           filter.name,
           filter.query,
-          filter.token,
+          filter.shared ? 1 : 0,
           await nextPosition(exec, "linklist_filters", owner),
           filter.icon ?? null,
           filter.color ?? null,
@@ -675,7 +722,7 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
         id: filter.id,
         name: filter.name,
         query: filter.query,
-        token: filter.token,
+        shared: filter.shared,
       };
       if (filter.icon) saved.icon = filter.icon;
       if (filter.color) saved.color = filter.color;
@@ -695,15 +742,14 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
     );
   }
 
-  async function findPublic(token: string) {
+  async function findPublic(owner: string, slug: string) {
     const filter = (
       await db.run(
-        "SELECT owner_id,name,query FROM linklist_filters WHERE token=$1",
-        [token],
+        "SELECT owner_id,name,query,shared,slug FROM linklist_filters WHERE owner_id=$1 AND slug=$2",
+        [owner, slug],
       )
     ).rows[0];
-    if (!filter) return null;
-    const owner = String(filter.owner_id);
+    if (!filter || !isShared(filter.shared) || !filter.slug) return null;
     const name = String(filter.name);
     const query = String(filter.query);
     const empty = {
@@ -773,23 +819,14 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
     };
   }
 
-  async function findPublicPreview(token: string) {
-    const shared = await findPublic(token);
+  async function findPublicPreview(owner: string, slug: string) {
+    const shared = await findPublic(owner, slug);
     if (!shared) return null;
-    const filter = (
-      await db.run("SELECT owner_id FROM linklist_filters WHERE token=$1", [
-        token,
-      ])
-    ).rows[0];
     let ownerName = "";
     try {
-      const user = filter
-        ? (
-            await db.run("SELECT name FROM linklist_user WHERE id=$1", [
-              String(filter.owner_id),
-            ])
-          ).rows[0]
-        : null;
+      const user = (
+        await db.run("SELECT name FROM linklist_user WHERE id=$1", [owner])
+      ).rows[0];
       ownerName = String(user?.name ?? "").trim();
     } catch {
       ownerName = "";
@@ -971,14 +1008,13 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
       .toLowerCase();
     const filter = (
       await db.run(
-        "SELECT id,slug,token FROM linklist_filters WHERE owner_id=$1 AND slug=$2",
+        "SELECT id,slug,shared FROM linklist_filters WHERE owner_id=$1 AND slug=$2",
         [profile.id, wanted],
       )
     ).rows[0];
-    if (!filter?.token || !filter.slug) return null;
+    if (!filter || !isShared(filter.shared) || !filter.slug) return null;
     return {
       profile,
-      token: String(filter.token),
       slug: String(filter.slug),
     };
   }
@@ -988,15 +1024,16 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
     if (!profile) return null;
     const filters = (
       await db.run(
-        `SELECT name,slug,token FROM linklist_filters
-         WHERE owner_id=$1 AND token IS NOT NULL AND slug IS NOT NULL
+        `SELECT name,slug,shared FROM linklist_filters
+         WHERE owner_id=$1 AND slug IS NOT NULL
          ORDER BY position, name`,
         [profile.id],
       )
     ).rows;
     const lists = [];
     for (const row of filters) {
-      const shared = await findPublic(String(row.token));
+      if (!isShared(row.shared)) continue;
+      const shared = await findPublic(profile.id, String(row.slug));
       lists.push({
         name: String(row.name),
         slug: String(row.slug),
@@ -1180,8 +1217,8 @@ export async function ensureHandles(
   }
   const shared = (
     await db.run(
-      `SELECT id,owner_id,query,slug FROM linklist_filters
-       WHERE token IS NOT NULL ORDER BY owner_id, position, name`,
+      `SELECT id,owner_id,query,slug,shared FROM linklist_filters
+       WHERE shared <> 0 ORDER BY owner_id, position, name`,
     )
   ).rows;
   const slugs = new Map<string, Set<string>>();

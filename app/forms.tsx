@@ -608,7 +608,7 @@ export function FilterForm({
 }) {
   const [name, set] = useState(filter?.name || ""),
     [value, type] = useState(filter?.query ?? query),
-    [token, publish] = useState(filter?.token ?? null),
+    [shared, publish] = useState(filter?.shared ?? false),
     [slug, setSlug] = useState(filter?.slug ?? ""),
     [color, paint] = useState(filter?.color),
     [icon, pick] = useState(filter?.icon),
@@ -617,11 +617,9 @@ export function FilterForm({
   const [current, update] = useState(filter);
   const invalid = !!value.trim() && !isTagQuery(value);
   const link =
-    current?.token && username && current.slug
+    current?.shared && username && current.slug
       ? location.origin + "/u/" + username + "/" + current.slug
-      : current?.token
-        ? location.origin + "/share/" + current.token
-        : "";
+      : "";
   return (
     <form
       onSubmit={async (e) => {
@@ -634,7 +632,7 @@ export function FilterForm({
           id: current?.id || crypto.randomUUID(),
           name: name.trim(),
           query: value.trim(),
-          token,
+          shared,
           ...(slug.trim() ? { slug: slug.trim().toLowerCase() } : {}),
           ...(icon ? { icon } : {}),
           ...(color ? { color } : {}),
@@ -645,7 +643,7 @@ export function FilterForm({
           update(saved);
           if (saved.slug) setSlug(saved.slug);
           fail("");
-          if (!token) close();
+          if (!shared) close();
         } catch (err) {
           fail(errorText(err));
         }
@@ -702,22 +700,20 @@ export function FilterForm({
           <label className="row">
             <input
               type="checkbox"
-              checked={!!token}
+              checked={shared}
               disabled={!isTagQuery(value)}
-              onChange={(e) =>
-                publish(e.target.checked ? crypto.randomUUID() : null)
-              }
+              onChange={(e) => publish(e.target.checked)}
             />
             <Globe size={17} /> Public link
           </label>
           {isTagQuery(value) && (
             <p className="hint">
-              {token
+              {shared
                 ? "Anyone with this link can see all current and future matches, including their descriptions and links."
                 : "Private. Only you can access this filter."}
             </p>
           )}
-          {link && token === current?.token && (
+          {link && shared === current?.shared && (
             <>
             <label>
               Link slug
@@ -779,7 +775,7 @@ export function FilterForm({
         )}
         <button className="primary" disabled={!isTagQuery(value)}>
           <Bookmark size={16} />
-          {token && !link ? "Save and share" : "Save filter"}
+          {shared && !link ? "Save and share" : "Save filter"}
         </button>
       </div>
     </form>

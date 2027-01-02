@@ -80,6 +80,17 @@ test("sqlite migrate adds recommended without rewriting existing items", () => {
       "[]",
       "album",
     );
+  local
+    .prepare(
+      "INSERT INTO linklist_filters (id,owner_id,name,query,token) VALUES (?,?,?,?,?)",
+    )
+    .run(
+      "filter-1",
+      "owner",
+      "Albums",
+      ".music",
+      "22222222-2222-4222-8222-222222222222",
+    );
   migrateSqlite(local);
   migrateSqlite(local);
   const row = local
@@ -87,6 +98,18 @@ test("sqlite migrate adds recommended without rewriting existing items", () => {
     .get("item-1");
   assert.equal(row.title, "Album");
   assert.equal(row.recommended, "");
+  const columns = local
+    .prepare("PRAGMA table_info(linklist_filters)")
+    .all()
+    .map((entry) => entry.name);
+  assert.equal(columns.includes("token"), false);
+  assert.equal(columns.includes("shared"), true);
+  const filter = local
+    .prepare("SELECT name, query, shared FROM linklist_filters WHERE id=?")
+    .get("filter-1");
+  assert.equal(filter.name, "Albums");
+  assert.equal(filter.query, ".music");
+  assert.equal(filter.shared, 1);
 });
 
 test("rebuildSearch drops tag names from the search column and keeps item data", async () => {
@@ -336,12 +359,11 @@ function defineStoreTests(label, createHarness, options = {}) {
           "music",
         ]);
         const musicId = await h.tagId("owner", "music");
-        const token = crypto.randomUUID();
-        await h.db.upsertFilter("owner", {
+        const saved = await h.db.upsertFilter("owner", {
           id: crypto.randomUUID(),
           name: "CDs",
           query: ".music .cd",
-          token,
+          shared: true,
         });
         assert.equal(
           await h.db.upsertTag("owner", { name: "disc", icon: "Disc" }, "cd"),
@@ -351,13 +373,13 @@ function defineStoreTests(label, createHarness, options = {}) {
         assert.equal(library.filters[0].query, ".music .disc");
         assert.deepEqual(library.items[0].tags.sort(), ["disc", "music"]);
         assert.ok((await h.itemTagIds("item-1")).includes(musicId));
-        assert.ok(await h.db.findPublic(token));
+        assert.ok(await h.db.findPublic("owner", saved.slug));
         assert.equal(await h.db.removeTag("owner", "music"), true);
         library = await h.db.read("owner");
         assert.deepEqual(library.items[0].tags, ["disc"]);
         assert.equal(library.filters[0].query, ".disc");
-        assert.equal(library.filters[0].token, null);
-        assert.equal(await h.db.findPublic(token), null);
+        assert.equal(library.filters[0].shared, false);
+        assert.equal(await h.db.findPublic("owner", saved.slug), null);
         assert.equal((await h.itemTagIds("item-1")).includes(musicId), false);
       } finally {
         await h.close();
@@ -371,15 +393,14 @@ function defineStoreTests(label, createHarness, options = {}) {
       const demo = sample();
       for (const entry of demo.items) await h.db.upsertItem("owner", entry);
       for (const tag of demo.tags) await h.db.upsertTag("owner", tag, tag.name);
-      const token = crypto.randomUUID();
       const id = crypto.randomUUID();
-      await h.db.upsertFilter("owner", {
+      const saved = await h.db.upsertFilter("owner", {
         id,
         name: "Screens",
         query: ".film | .tv",
-        token,
+        shared: true,
       });
-      let shared = await h.db.findPublic(token);
+      let shared = await h.db.findPublic("owner", saved.slug);
       assert.deepEqual(
         shared.library.items.map((item) => item.title).sort(),
         ["Dune: Part Two", "Perfect Days"],
@@ -388,9 +409,9 @@ function defineStoreTests(label, createHarness, options = {}) {
         id,
         name: "Screens",
         query: ".film or .tv",
-        token,
+        shared: true,
       });
-      shared = await h.db.findPublic(token);
+      shared = await h.db.findPublic("owner", saved.slug);
       assert.deepEqual(
         shared.library.items.map((item) => item.title).sort(),
         ["Dune: Part Two", "Perfect Days"],
@@ -400,25 +421,25 @@ function defineStoreTests(label, createHarness, options = {}) {
         id,
         name: "Words",
         query: "dune | .tv",
-        token,
+        shared: true,
       });
-      shared = await h.db.findPublic(token);
+      shared = await h.db.findPublic("owner", saved.slug);
       assert.equal(shared.library.items.length, 0);
       await h.db.upsertFilter("owner", {
         id,
         name: "Pipes",
         query: "|",
-        token,
+        shared: true,
       });
-      shared = await h.db.findPublic(token);
+      shared = await h.db.findPublic("owner", saved.slug);
       assert.equal(shared.library.items.length, 0);
       await h.db.upsertFilter("owner", {
         id,
         name: "Empty",
         query: "   ",
-        token,
+        shared: true,
       });
-      shared = await h.db.findPublic(token);
+      shared = await h.db.findPublic("owner", saved.slug);
       assert.equal(shared.library.items.length, 0);
     } finally {
       await h.close();
@@ -431,9 +452,11 @@ function defineStoreTests(label, createHarness, options = {}) {
       const demo = sample();
       for (const entry of demo.items) await h.db.upsertItem("owner", entry);
       for (const tag of demo.tags) await h.db.upsertTag("owner", tag, tag.name);
-      const token = crypto.randomUUID();
-      await h.db.upsertFilter("owner", { ...demo.filters[0], token });
-      const shared = await h.db.findPublic(token);
+      const saved = await h.db.upsertFilter("owner", {
+        ...demo.filters[0],
+        shared: true,
+      });
+      const shared = await h.db.findPublic("owner", saved.slug);
       assert.equal(shared.name, demo.filters[0].name);
       assert.ok(shared.library.items.length >= 1);
       assert.deepEqual(shared.library.filters, []);
@@ -453,7 +476,7 @@ function defineStoreTests(label, createHarness, options = {}) {
             id,
             name: "Movie night",
             query: ".film",
-            token: null,
+            shared: false,
             icon: "Film",
             color: "#ff786c",
           })
@@ -465,7 +488,7 @@ function defineStoreTests(label, createHarness, options = {}) {
         id,
         name: "Movie night",
         query: ".film",
-        token: null,
+        shared: false,
         icon: "Film",
         color: "#ff786c",
       });
@@ -475,7 +498,7 @@ function defineStoreTests(label, createHarness, options = {}) {
             id,
             name: "Movie night",
             query: ".film",
-            token: null,
+            shared: false,
           })
         )?.id,
         id,
@@ -580,19 +603,14 @@ test(
         false,
       );
 
-      const token = crypto.randomUUID();
-      assert.equal(
-        (
-          await h.db.upsertFilter("owner", {
-            id: crypto.randomUUID(),
-            name: "Movies",
-            query: ".film",
-            token,
-          })
-        )?.slug,
-        "film",
-      );
-      const shared = await h.db.findPublic(token);
+      const saved = await h.db.upsertFilter("owner", {
+        id: crypto.randomUUID(),
+        name: "Movies",
+        query: ".film",
+        shared: true,
+      });
+      assert.equal(saved?.slug, "film");
+      const shared = await h.db.findPublic("owner", saved.slug);
       assert.equal(shared.name, "Movies");
       assert.equal(shared.library.items.length, 1);
       assert.equal(shared.library.items[0].title, "Wildwood (edited)");
@@ -601,7 +619,10 @@ test(
       assert.equal(await h.db.deleteItem("owner", created.id), true);
       library = await h.db.read("owner");
       assert.equal(library.items.length, 0);
-      assert.equal((await h.db.findPublic(token)).library.items.length, 0);
+      assert.equal(
+        (await h.db.findPublic("owner", saved.slug)).library.items.length,
+        0,
+      );
     } finally {
       await h.close();
     }

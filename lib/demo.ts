@@ -91,7 +91,7 @@ export function sample(): Library {
       id: "ba5209d1-1b9b-4e88-a28b-2b55baf6c00" + i,
       name,
       query,
-      token: null,
+      shared: false,
       icon,
       color,
     })),

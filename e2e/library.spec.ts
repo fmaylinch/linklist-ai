@@ -780,7 +780,7 @@ test("private accounts, edits, conflict handling and revocable public links", as
           id: randomUUID(),
           name: "Words",
           query: "album .music",
-          token: null,
+          shared: false,
         },
       })
     ).status(),
@@ -791,7 +791,7 @@ test("private accounts, edits, conflict handling and revocable public links", as
       id: filterId,
       name: "Iconic",
       query: ".music",
-      token: null,
+      shared: false,
       icon: "Music",
       color: "#a78bfa",
     },
@@ -823,10 +823,12 @@ test("private accounts, edits, conflict handling and revocable public links", as
     (filter: { name: string }) => filter.name === "Albums",
   );
   expect(albums.slug).toBe("music");
-  const tokenHtml = await (
-    await page.request.get("/share/" + albums.token)
-  ).text();
-  expect(tokenHtml).toContain("<title>Albums · Reader</title>");
+  expect(albums.shared).toBe(true);
+  const publicApi = await page.request.get(
+    "/api/u/" + username + "/music",
+  );
+  expect(publicApi.ok()).toBe(true);
+  expect(await publicApi.json()).toMatchObject({ name: "Albums" });
   const sharedHtml = await (await page.request.get(url)).text();
   expect(sharedHtml).toContain("<title>Albums · Reader</title>");
   expect(sharedHtml).toContain('property="og:title" content="Albums · Reader"');
@@ -837,7 +839,7 @@ test("private accounts, edits, conflict handling and revocable public links", as
   expect(sharedHtml).toMatch(
     /property="og:image" content="https?:\/\/[^"]+\/opengraph-image/,
   );
-  expect(sharedHtml).not.toMatch(/\/share\/[^"]+\/opengraph-image/);
+  expect(sharedHtml).not.toContain("/share/");
   expect(sharedHtml).toContain('name="twitter:card" content="summary_large_image"');
   expect(sharedHtml).not.toContain(email);
   await dialog.getByRole("button", { name: "Close" }).click();
@@ -1294,15 +1296,18 @@ test("link previews expose absolute Open Graph and Twitter metadata", async ({
   expect(png.readUInt32BE(20)).toBe(630);
   expect(png.length).toBeLessThan(300 * 1024);
 
-  const missing = await request.get(
-    "/share/00000000-0000-4000-8000-000000000000",
-  );
+  const missing = await request.get("/u/nobody/missing");
   expect(missing.ok()).toBe(true);
   const missingHtml = await missing.text();
   expect(meta(missingHtml, "og:title")).toBe("MayLinks");
   expect(meta(missingHtml, "og:image")).toMatch(
     /^https?:\/\/[^"]+\/opengraph-image/,
   );
-  expect(meta(missingHtml, "og:image")).not.toContain("/share/");
   expect(meta(missingHtml, "twitter:card")).toBe("summary_large_image");
+  expect((await request.get("/share/00000000-0000-4000-8000-000000000000")).status()).toBe(
+    404,
+  );
+  expect(
+    (await request.get("/api/share/00000000-0000-4000-8000-000000000000")).status(),
+  ).toBe(404);
 });

@@ -13,7 +13,7 @@ Use this recipe when Ferran asks to add a film or series. Anchor every source to
    ```sh
    curl -sS -H "Authorization: Bearer $TOKEN" "$ORIGIN/api/library"
    ```
-   `GET /api/library` returns `{ user, library: { items, tags, filters } }`. `user` includes `username`. A shared filter includes `slug` and `token`. The public list is `/u/<username>/<slug>`; `/share/<token>` still works. A signed-in request needs `Authorization: Bearer ll_…`.
+   `GET /api/library` returns `{ user, library: { items, tags, filters } }`. `user` includes `username`. A shared filter includes `slug` and `shared`. The public list is `/u/<username>/<slug>`, and `GET /api/u/<username>/<slug>` returns the same public items. A signed-in request needs `Authorization: Bearer ll_…`.
 3. Fetch TMDB API v3. Pass the key as `?api_key=$TMDB_API_TOKEN`. A Bearer header does not work.
    - `GET https://api.themoviedb.org/3/find/{imdb_id}?external_source=imdb_id&api_key=$TMDB_API_TOKEN`
    - Films: `GET https://api.themoviedb.org/3/movie/{id}?append_to_response=credits,external_ids&api_key=$TMDB_API_TOKEN`

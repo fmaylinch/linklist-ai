@@ -36,7 +36,10 @@ export async function generateMetadata({
   let description = fallback.description;
   const resolved = await loadList(username, slug);
   if (resolved) {
-    const shared = await (await db()).store.findPublicPreview(resolved.token);
+    const shared = await (await db()).store.findPublicPreview(
+      resolved.profile.id,
+      resolved.slug,
+    );
     if (shared) {
       title = sharePreviewTitle(shared.name, shared.ownerName);
       description = sharePreviewDescription(shared.ownerName, shared.count);
@@ -69,6 +72,10 @@ export default async function PublicList({
 }) {
   const { username, slug } = await params;
   const resolved = await loadList(username, slug);
-  // Keep the same unavailable view as /share/<token> when the list is private.
-  return <Library share={resolved?.token ?? "unavailable"} />;
+  if (!resolved) return <Library share="unavailable" />;
+  return (
+    <Library
+      share={{ username: resolved.profile.username, slug: resolved.slug }}
+    />
+  );
 }

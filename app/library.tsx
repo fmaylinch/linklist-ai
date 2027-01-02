@@ -65,7 +65,7 @@ import {
   writeColumnView,
   type ColumnView,
 } from "../lib/view";
-import { useLibrary } from "./storage";
+import { useLibrary, type PublicShare } from "./storage";
 import { SortableList, SortableRow } from "./reorder";
 import { Brand, Cover, Lightbox, Mark, Modal, errorText } from "./ui";
 import {
@@ -79,7 +79,11 @@ import {
 } from "./forms";
 
 type Panel = "account" | "login" | "item" | "filter" | "tag";
-export default function Library({ share }: { share?: string }) {
+export default function Library({
+  share,
+}: {
+  share?: PublicShare;
+}) {
   const { state, api, logout, rename, renameUsername, offline, failure } =
     useLibrary(share);
   const [query, search] = useState(""),
@@ -536,7 +540,7 @@ export default function Library({ share }: { share?: string }) {
                                 <span>{f.name}</span>
                               </>
                             )}
-                            {f.token && <Globe size={15} />}
+                            {f.shared && <Globe size={15} />}
                           </button>
                           <button
                             className="edit"

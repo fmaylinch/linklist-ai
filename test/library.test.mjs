@@ -109,12 +109,12 @@ test("tag changes propagate to cards and saved queries without modifying other t
   assert.equal(updated.items.length, 6);
   assert.deepEqual(updated.tags.at(-1), { name: "cd" });
 });
-test("public projections return only matches and their tags. Removing the token revokes access", () => {
-  const lib = sample(),
-    key = crypto.randomUUID();
-  assert.equal(shared(lib, key), null);
-  lib.filters[0].token = key;
-  const result = shared(lib, key).library;
+test("public projections return only matches and their tags. Unsharing revokes access", () => {
+  const lib = sample();
+  const id = lib.filters[0].id;
+  assert.equal(shared(lib, id), null);
+  lib.filters[0].shared = true;
+  const result = shared(lib, id).library;
   assert.equal(result.items.length, 1);
   assert.deepEqual(
     result.tags.map((t) => t.name),
@@ -122,20 +122,18 @@ test("public projections return only matches and their tags. Removing the token 
   );
   assert.deepEqual(result.filters, []);
   assert.doesNotMatch(JSON.stringify(result), /Radiohead|film/);
-  lib.filters[0].token = null;
-  assert.equal(shared(lib, key), null);
+  lib.filters[0].shared = false;
+  assert.equal(shared(lib, id), null);
 });
 test("legacy favorite flags disappear and old restricted links never broaden", () => {
   const lib = sample();
-  const restricted = crypto.randomUUID(),
-    ordinary = crypto.randomUUID();
   lib.items[0].favorite = true;
-  Object.assign(lib.filters[0], { favorites: true, token: restricted });
-  Object.assign(lib.filters[1], { favorites: false, token: ordinary });
+  Object.assign(lib.filters[0], { favorites: true, shared: true });
+  Object.assign(lib.filters[1], { favorites: false, shared: true });
   const next = librarySchema.parse(lib);
-  assert.equal(shared(next, restricted), null);
+  assert.equal(shared(next, next.filters[0].id), null);
   assert.equal(next.filters[0].query, ".music .cd");
-  assert.equal(shared(next, ordinary).library.items.length, 2);
+  assert.equal(shared(next, next.filters[1].id).library.items.length, 2);
   assert.doesNotMatch(JSON.stringify(next), /"favorites?":/);
   assert.equal(match(lib.items[0], "favorite"), false);
   assert.deepEqual(librarySchema.parse(next), next);
@@ -146,7 +144,7 @@ test("tag deletion affects only exact terms, preserves items and disables expand
   mixed.query = ".CD  soft .cd .music";
   only.query = ".cd";
   unrelated.query = ".cds cd";
-  for (const f of lib.filters) f.token = crypto.randomUUID();
+  for (const f of lib.filters) f.shared = true;
   const { library, ...impact } = deleteTag(lib, "cd");
   assert.deepEqual(impact, { items: 1, filters: 2, removed: 1, links: 2 });
   assert.ok(librarySchema.safeParse(library).success);
@@ -160,12 +158,12 @@ test("tag deletion affects only exact terms, preserves items and disables expand
     false,
   );
   assert.deepEqual(library.filters, [
-    { ...mixed, query: "soft .music", token: null },
+    { ...mixed, query: "soft .music", shared: false },
     unrelated,
   ]);
-  assert.equal(shared(library, mixed.token), null);
-  assert.equal(shared(library, only.token), null);
-  assert.ok(shared(library, unrelated.token));
+  assert.equal(shared(library, mixed.id), null);
+  assert.equal(shared(library, only.id), null);
+  assert.ok(shared(library, unrelated.id));
   assert.equal(lib.items[0].tags.includes("cd"), true);
 });
 test("metadata combines Open Graph, JSON-LD and conventional meta tags", () => {
@@ -287,7 +285,7 @@ test("saved filters accept optional icon and color", () => {
       id,
       name: "Movie night",
       query: ".film",
-      token: null,
+      shared: false,
       icon: "Film",
       color: "#ff786c",
     }),
@@ -295,7 +293,7 @@ test("saved filters accept optional icon and color", () => {
       id,
       name: "Movie night",
       query: ".film",
-      token: null,
+      shared: false,
       icon: "Film",
       color: "#ff786c",
     },
@@ -305,7 +303,7 @@ test("saved filters accept optional icon and color", () => {
       id,
       name: "Movie night",
       query: ".film",
-      token: null,
+      shared: false,
       icon: "not-an-icon",
     }).success,
     false,
@@ -333,14 +331,14 @@ test("OR groups match any alternative; public shares reject words and empty quer
     "Perfect Days",
   ]);
   assert.equal(lib.items.filter((i) => match(i, "|")).length, 6);
-  const key = crypto.randomUUID();
+  const id = lib.filters[0].id;
   lib.filters[0].query = ".film | .music";
-  lib.filters[0].token = key;
-  assert.equal(shared(lib, key).library.items.length, 4);
+  lib.filters[0].shared = true;
+  assert.equal(shared(lib, id).library.items.length, 4);
   lib.filters[0].query = "soft .music";
-  assert.equal(shared(lib, key).library.items.length, 0);
+  assert.equal(shared(lib, id).library.items.length, 0);
   lib.filters[0].query = "|";
-  assert.equal(shared(lib, key).library.items.length, 0);
+  assert.equal(shared(lib, id).library.items.length, 0);
 });
 test("recommended names become r: tokens in search text", () => {
   const parsed = itemSchema.parse({

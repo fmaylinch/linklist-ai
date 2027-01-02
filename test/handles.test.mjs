@@ -67,12 +67,11 @@ test("renamed usernames and slugs are freed and old public URLs miss", async () 
   const db = createStore(local, null);
   assert.equal(await db.ensureUsername("owner"), "ferran");
   const id = "11111111-1111-4111-8111-111111111111";
-  const token = "22222222-2222-4222-8222-222222222222";
   const saved = await db.upsertFilter("owner", {
     id,
     name: "Watch",
     query: ".film | .tv",
-    token,
+    shared: true,
   });
   assert.equal(saved?.slug, "film-tv");
   await db.setUsername("owner", "ferran-m");
@@ -85,17 +84,17 @@ test("renamed usernames and slugs are freed and old public URLs miss", async () 
     id,
     name: "Watch",
     query: ".film | .tv",
-    token,
+    shared: true,
     slug: "movies",
   });
   assert.equal(again?.slug, "movies");
   assert.equal(await db.resolvePublicList("ferran-m", "film-tv"), null);
-  assert.equal((await db.resolvePublicList("ferran-m", "movies"))?.token, token);
+  assert.equal((await db.resolvePublicList("ferran-m", "movies"))?.slug, "movies");
   const reused = await db.upsertFilter("owner", {
     id: "33333333-3333-4333-8333-333333333333",
     name: "Also",
     query: ".tv",
-    token: "44444444-4444-4444-8444-444444444444",
+    shared: true,
     slug: "film-tv",
   });
   assert.equal(reused?.slug, "film-tv");

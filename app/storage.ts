@@ -55,17 +55,35 @@ export async function request(url: string, method = "GET", body?: unknown) {
     throw new Error(json.message || "Something went wrong. Please retry.");
   return json;
 }
-export function useLibrary(share?: string) {
+export type PublicShare =
+  | "unavailable"
+  | { username: string; slug: string };
+export function useLibrary(share?: PublicShare) {
   const [state, set] = useState<Snapshot>(),
     [failure, setFailure] = useState(""),
     [offline, setOffline] = useState(false);
   const saving = useRef(false);
+  const shareKey =
+    share === "unavailable"
+      ? "unavailable"
+      : share
+        ? share.username + "/" + share.slug
+        : "";
   useEffect(() => {
     let active = true;
     async function load() {
       try {
+        if (share === "unavailable") {
+          setFailure("This link is private or no longer available.");
+          return;
+        }
         if (share) {
-          const result = await request("share/" + encodeURIComponent(share));
+          const result = await request(
+            "u/" +
+              encodeURIComponent(share.username) +
+              "/" +
+              encodeURIComponent(share.slug),
+          );
           if (active)
             set({
               user: null,
@@ -129,7 +147,7 @@ export function useLibrary(share?: string) {
       window.removeEventListener("online", reconnect);
       window.removeEventListener("offline", disconnect);
     };
-  }, [share]);
+  }, [shareKey]);
 
   async function commit(next: Library) {
     // mutate holds saving.current around remote+commit; ignore it here.
@@ -278,6 +296,6 @@ export function useLibrary(share?: string) {
     };
     window.addEventListener("storage", reload);
     return () => window.removeEventListener("storage", reload);
-  }, [share]);
+  }, [shareKey]);
   return { state, api, logout, rename, renameUsername, offline, failure };
 }

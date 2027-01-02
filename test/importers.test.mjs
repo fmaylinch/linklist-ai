@@ -252,15 +252,14 @@ test("dates retain source precision, validate the calendar, and filter public an
     "2024-02-29",
   );
   const lib = sample();
-  const key = crypto.randomUUID();
-  lib.filters[0].token = key;
+  lib.filters[0].shared = true;
   lib.filters[0].query = ".cd";
   assert.ok(librarySchema.safeParse(lib).success);
   assert.equal(match(lib.items[0], "1999-02 .cd"), false);
   lib.items[0].date = "1999-02-18";
   assert.equal(match(lib.items[0], "1999-02 .cd"), true);
   assert.equal(
-    shared(librarySchema.parse(lib), key).library.items[0].date,
+    shared(librarySchema.parse(lib), lib.filters[0].id).library.items[0].date,
     "1999-02-18",
   );
 });

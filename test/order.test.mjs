@@ -29,7 +29,9 @@ test("postgres migrate adds position without rewriting other columns", () => {
     postgresMigrate,
     /ALTER TABLE linklist_filters ADD COLUMN IF NOT EXISTS color text/,
   );
-  assert.doesNotMatch(postgresMigrate, /DROP TABLE|DROP COLUMN/);
+  assert.doesNotMatch(postgresMigrate, /DROP TABLE/);
+  assert.match(postgresMigrate, /ALTER TABLE linklist_filters DROP COLUMN token/);
+  assert.equal(postgresMigrate.match(/DROP COLUMN/g)?.length, 1);
 });
 
 test("sqlite migrate backfills tag and filter order from rowid", () => {
@@ -107,6 +109,8 @@ test("sqlite migrate backfills tag and filter order from rowid", () => {
     .map((row) => row.name);
   assert.ok(columns.includes("icon"));
   assert.ok(columns.includes("color"));
+  assert.ok(columns.includes("shared"));
+  assert.equal(columns.includes("token"), false);
   assert.equal(
     local.prepare("SELECT icon, color FROM linklist_filters WHERE id=?").get("f1")
       .icon,
@@ -260,19 +264,19 @@ for (const label of ["sqlite", "postgres"]) {
         id: movie,
         name: "Movie night",
         query: ".film",
-        token: null,
+        shared: false,
       });
       await db.upsertFilter("owner", {
         id: design,
         name: "Design picks",
         query: ".design",
-        token: null,
+        shared: false,
       });
       await db.upsertFilter("other", {
         id: foreign,
         name: "Secret",
         query: ".secret",
-        token: null,
+        shared: false,
       });
       assert.deepEqual(
         (await db.read("owner")).tags.map((tag) => tag.name),
