@@ -15,6 +15,13 @@ import {
   type Tag,
 } from "./model.ts";
 import { hashToken, mintToken } from "./tokens.ts";
+import {
+  dedupeHandle,
+  slugFromQuery,
+  usernameFromName,
+  validSlug,
+  validUsername,
+} from "./handles.ts";
 
 // Millisecond timestamps exceed 32-bit INTEGER; node-pg returns int8 as strings
 // by default, but the app expects JS numbers for `added`.
@@ -36,10 +43,11 @@ CREATE TABLE IF NOT EXISTS linklist_filters (
   owner_id TEXT NOT NULL,
   name TEXT NOT NULL,
   query TEXT NOT NULL,
-  token TEXT UNIQUE,
+  shared INTEGER NOT NULL DEFAULT 0,
   position INTEGER,
   icon TEXT,
-  color TEXT
+  color TEXT,
+  slug TEXT
 );
 CREATE INDEX IF NOT EXISTS linklist_filters_owner
   ON linklist_filters (owner_id);
@@ -117,6 +125,20 @@ ALTER TABLE linklist_tags ADD COLUMN IF NOT EXISTS position integer;
 ALTER TABLE linklist_filters ADD COLUMN IF NOT EXISTS position integer;
 ALTER TABLE linklist_filters ADD COLUMN IF NOT EXISTS icon text;
 ALTER TABLE linklist_filters ADD COLUMN IF NOT EXISTS color text;
+ALTER TABLE linklist_filters ADD COLUMN IF NOT EXISTS slug text;
+ALTER TABLE linklist_filters ADD COLUMN IF NOT EXISTS shared integer NOT NULL DEFAULT 0;
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_name='linklist_filters' AND column_name='token'
+  ) THEN
+    UPDATE linklist_filters SET shared = 1 WHERE token IS NOT NULL;
+    ALTER TABLE linklist_filters DROP COLUMN token;
+  END IF;
+END $$;
+CREATE UNIQUE INDEX IF NOT EXISTS linklist_filters_owner_slug
+  ON linklist_filters (owner_id, slug);
 UPDATE linklist_tags AS target
 SET position = ranked.position
 FROM (
@@ -168,6 +190,42 @@ export function migrateSqlite(local: DatabaseSync) {
     add(table, "position", "integer");
   add("linklist_filters", "icon", "text");
   add("linklist_filters", "color", "text");
+  add("linklist_filters", "slug", "text");
+  add("linklist_filters", "shared", "INTEGER NOT NULL DEFAULT 0");
+  const filterColumns = local.prepare("PRAGMA table_info(linklist_filters)").all() as {
+    name: string;
+  }[];
+  if (filterColumns.some((entry) => entry.name === "token")) {
+    // SQLite cannot DROP a UNIQUE column, so rebuild the table and keep every
+    // other filter field. Shared lists stay public from the old token.
+    local.exec(`
+      CREATE TABLE linklist_filters_new (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        query TEXT NOT NULL,
+        shared INTEGER NOT NULL DEFAULT 0,
+        position INTEGER,
+        icon TEXT,
+        color TEXT,
+        slug TEXT
+      );
+      INSERT INTO linklist_filters_new
+        (id,owner_id,name,query,shared,position,icon,color,slug)
+      SELECT id,owner_id,name,query,
+        CASE WHEN token IS NOT NULL AND token != '' THEN 1 ELSE 0 END,
+        position,icon,color,slug
+      FROM linklist_filters;
+      DROP TABLE linklist_filters;
+      ALTER TABLE linklist_filters_new RENAME TO linklist_filters;
+    `);
+    local.exec(
+      "CREATE INDEX IF NOT EXISTS linklist_filters_owner ON linklist_filters (owner_id)",
+    );
+  }
+  local.exec(
+    "CREATE UNIQUE INDEX IF NOT EXISTS linklist_filters_owner_slug ON linklist_filters (owner_id, slug)",
+  );
   const items = local
     .prepare(
       "SELECT name FROM sqlite_master WHERE type='table' AND name='linklist_items'",
@@ -219,6 +277,10 @@ function tagRow(row: Row): Tag {
 function parseLinks(value: unknown): Item["links"] {
   const raw = typeof value === "string" ? JSON.parse(value) : value;
   return itemSchema.shape.links.parse(raw);
+}
+
+function isShared(value: unknown) {
+  return value === true || value === 1 || value === "1" || value === "t";
 }
 
 function parseTagIds(value: unknown): string[] {
@@ -326,7 +388,7 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
     ).rows;
     const filters = (
       await db.run(
-        "SELECT id,name,query,token,icon,color FROM linklist_filters WHERE owner_id=$1 ORDER BY position, name",
+        "SELECT id,name,query,shared,icon,color,slug FROM linklist_filters WHERE owner_id=$1 ORDER BY position, name",
         [owner],
       )
     ).rows;
@@ -344,10 +406,11 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
           id: String(row.id),
           name: String(row.name),
           query: String(row.query),
-          token: row.token == null ? null : String(row.token),
+          shared: isShared(row.shared),
         };
         if (row.icon) filter.icon = String(row.icon);
         if (row.color) filter.color = String(row.color);
+        if (row.slug) filter.slug = String(row.slug);
         return filter;
       }),
     });
@@ -579,8 +642,8 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
           continue;
         }
         await exec.run(
-          "UPDATE linklist_filters SET query=$1, token=NULL WHERE id=$2 AND owner_id=$3",
-          [query, String(filter.id), owner],
+          "UPDATE linklist_filters SET query=$1, shared=$2 WHERE id=$3 AND owner_id=$4",
+          [query, 0, String(filter.id), owner],
         );
       }
       await exec.run("DELETE FROM linklist_tags WHERE id=$1 AND owner_id=$2", [
@@ -591,35 +654,81 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
     });
   }
 
+  async function takenSlugs(exec: Exec, owner: string, exceptFilter?: string) {
+    const taken = new Set<string>();
+    const filters = (
+      await exec.run(
+        "SELECT id,slug FROM linklist_filters WHERE owner_id=$1 AND slug IS NOT NULL",
+        [owner],
+      )
+    ).rows;
+    for (const row of filters) {
+      if (exceptFilter && String(row.id) === exceptFilter) continue;
+      taken.add(String(row.slug));
+    }
+    return taken;
+  }
+
   async function upsertFilter(owner: string, filter: Saved) {
-    const existing = (
-      await db.run("SELECT owner_id FROM linklist_filters WHERE id=$1", [
-        filter.id,
-      ])
-    ).rows[0];
-    if (existing && String(existing.owner_id) !== owner) return false;
-    await db.run(
-      `INSERT INTO linklist_filters (id,owner_id,name,query,token,position,icon,color)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-       ON CONFLICT(id) DO UPDATE SET
-         name=excluded.name,
-         query=excluded.query,
-         token=excluded.token,
-         icon=excluded.icon,
-         color=excluded.color
-       WHERE linklist_filters.owner_id=excluded.owner_id`,
-      [
-        filter.id,
-        owner,
-        filter.name,
-        filter.query,
-        filter.token,
-        await nextPosition(db, "linklist_filters", owner),
-        filter.icon ?? null,
-        filter.color ?? null,
-      ],
-    );
-    return true;
+    return db.transaction(async (exec) => {
+      const existing = (
+        await exec.run(
+          "SELECT owner_id,slug FROM linklist_filters WHERE id=$1",
+          [filter.id],
+        )
+      ).rows[0];
+      if (existing && String(existing.owner_id) !== owner) return null;
+      let slug = existing?.slug == null ? null : String(existing.slug);
+      if (filter.shared) {
+        const requested = filter.slug ? validSlug(filter.slug) : null;
+        if (filter.slug && !requested) throw Error("Enter a valid link slug.");
+        if (requested && requested !== slug) {
+          const taken = await takenSlugs(exec, owner, filter.id);
+          if (taken.has(requested))
+            throw Error("That link slug is already used.");
+          slug = requested;
+        } else if (!slug) {
+          slug = dedupeHandle(
+            slugFromQuery(filter.query),
+            await takenSlugs(exec, owner, filter.id),
+            60,
+          );
+        }
+      }
+      await exec.run(
+        `INSERT INTO linklist_filters (id,owner_id,name,query,shared,position,icon,color,slug)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+         ON CONFLICT(id) DO UPDATE SET
+           name=excluded.name,
+           query=excluded.query,
+           shared=excluded.shared,
+           icon=excluded.icon,
+           color=excluded.color,
+           slug=excluded.slug
+         WHERE linklist_filters.owner_id=excluded.owner_id`,
+        [
+          filter.id,
+          owner,
+          filter.name,
+          filter.query,
+          filter.shared ? 1 : 0,
+          await nextPosition(exec, "linklist_filters", owner),
+          filter.icon ?? null,
+          filter.color ?? null,
+          slug,
+        ],
+      );
+      const saved: Saved = {
+        id: filter.id,
+        name: filter.name,
+        query: filter.query,
+        shared: filter.shared,
+      };
+      if (filter.icon) saved.icon = filter.icon;
+      if (filter.color) saved.color = filter.color;
+      if (slug) saved.slug = slug;
+      return saved;
+    });
   }
 
   async function deleteFilter(owner: string, id: string) {
@@ -633,15 +742,14 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
     );
   }
 
-  async function findPublic(token: string) {
+  async function findPublic(owner: string, slug: string) {
     const filter = (
       await db.run(
-        "SELECT owner_id,name,query FROM linklist_filters WHERE token=$1",
-        [token],
+        "SELECT owner_id,name,query,shared,slug FROM linklist_filters WHERE owner_id=$1 AND slug=$2",
+        [owner, slug],
       )
     ).rows[0];
-    if (!filter) return null;
-    const owner = String(filter.owner_id);
+    if (!filter || !isShared(filter.shared) || !filter.slug) return null;
     const name = String(filter.name);
     const query = String(filter.query);
     const empty = {
@@ -711,24 +819,15 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
     };
   }
 
-  async function findPublicPreview(token: string) {
-    const shared = await findPublic(token);
+  async function findPublicPreview(owner: string, slug: string) {
+    const shared = await findPublic(owner, slug);
     if (!shared) return null;
-    const filter = (
-      await db.run("SELECT owner_id FROM linklist_filters WHERE token=$1", [
-        token,
-      ])
-    ).rows[0];
     let ownerName = "";
     try {
-      const user = filter
-        ? (
-            await db.run("SELECT name FROM linklist_user WHERE id=$1", [
-              String(filter.owner_id),
-            ])
-          ).rows[0]
-        : null;
-      ownerName = String(user?.name ?? "").trim();
+      const user = (
+        await db.run("SELECT username FROM linklist_user WHERE id=$1", [owner])
+      ).rows[0];
+      ownerName = String(user?.username ?? "").trim();
     } catch {
       ownerName = "";
     }
@@ -804,14 +903,142 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
 
   async function userProfile(id: string) {
     const row = (
-      await db.run("SELECT id,name,email FROM linklist_user WHERE id=$1", [id])
+      await db.run(
+        "SELECT id,name,email,username FROM linklist_user WHERE id=$1",
+        [id],
+      )
     ).rows[0];
     if (!row) return null;
+    const username = row.username
+      ? String(row.username)
+      : await ensureUsername(id);
     return {
       id: String(row.id),
-      name: String(row.name),
       email: String(row.email),
+      username,
     };
+  }
+
+  async function takenUsernames(exec: Exec, exceptOwner?: string) {
+    const taken = new Set<string>();
+    const users = (
+      await exec.run(
+        "SELECT id,username FROM linklist_user WHERE username IS NOT NULL",
+      )
+    ).rows;
+    for (const row of users) {
+      if (exceptOwner && String(row.id) === exceptOwner) continue;
+      taken.add(String(row.username));
+    }
+    return taken;
+  }
+
+  async function ensureUsername(owner: string) {
+    const row = (
+      await db.run("SELECT name,username FROM linklist_user WHERE id=$1", [
+        owner,
+      ])
+    ).rows[0];
+    if (!row) return null;
+    if (row.username) return String(row.username);
+    const username = dedupeHandle(
+      usernameFromName(String(row.name ?? "")),
+      await takenUsernames(db),
+      30,
+    );
+    await db.run(
+      "UPDATE linklist_user SET username=$1, name=$2 WHERE id=$3 AND (username IS NULL OR username='')",
+      [username, username, owner],
+    );
+    const saved = (
+      await db.run("SELECT username FROM linklist_user WHERE id=$1", [owner])
+    ).rows[0];
+    return saved?.username ? String(saved.username) : username;
+  }
+
+  async function usernameAvailable(username: string, owner?: string) {
+    const value = validUsername(username);
+    if (!value) return false;
+    const taken = await takenUsernames(db, owner);
+    return !taken.has(value);
+  }
+
+  async function setUsername(owner: string, username: string) {
+    const value = validUsername(username);
+    if (!value) throw Error("Enter a valid username.");
+    return db.transaction(async (exec) => {
+      const current = await ensureUsername(owner);
+      if (!current) throw Error("Sign in to change your username.");
+      if (value === current) return value;
+      const taken = await takenUsernames(exec, owner);
+      if (taken.has(value)) throw Error("That username is taken.");
+      await exec.run(
+        "UPDATE linklist_user SET username=$1, name=$2 WHERE id=$3",
+        [value, value, owner],
+      );
+      return value;
+    });
+  }
+
+  async function resolveUsername(username: string) {
+    const value = String(username ?? "")
+      .trim()
+      .toLowerCase();
+    if (!value) return null;
+    const current = (
+      await db.run(
+        "SELECT id,name,username FROM linklist_user WHERE username=$1",
+        [value],
+      )
+    ).rows[0];
+    if (!current) return null;
+    return {
+      id: String(current.id),
+      username: String(current.username),
+    };
+  }
+
+  async function resolvePublicList(username: string, slug: string) {
+    const profile = await resolveUsername(username);
+    if (!profile) return null;
+    const wanted = String(slug ?? "")
+      .trim()
+      .toLowerCase();
+    const filter = (
+      await db.run(
+        "SELECT id,slug,shared FROM linklist_filters WHERE owner_id=$1 AND slug=$2",
+        [profile.id, wanted],
+      )
+    ).rows[0];
+    if (!filter || !isShared(filter.shared) || !filter.slug) return null;
+    return {
+      profile,
+      slug: String(filter.slug),
+    };
+  }
+
+  async function listPublicLists(username: string) {
+    const profile = await resolveUsername(username);
+    if (!profile) return null;
+    const filters = (
+      await db.run(
+        `SELECT name,slug,shared FROM linklist_filters
+         WHERE owner_id=$1 AND slug IS NOT NULL
+         ORDER BY position, name`,
+        [profile.id],
+      )
+    ).rows;
+    const lists = [];
+    for (const row of filters) {
+      if (!isShared(row.shared)) continue;
+      const shared = await findPublic(profile.id, String(row.slug));
+      lists.push({
+        name: String(row.name),
+        slug: String(row.slug),
+        count: shared?.library.items.length ?? 0,
+      });
+    }
+    return { profile, lists };
   }
 
   /**
@@ -904,8 +1131,123 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
     revokeApiToken,
     touchApiToken,
     userProfile,
+    ensureUsername,
+    usernameAvailable,
+    setUsername,
+    resolveUsername,
+    resolvePublicList,
+    listPublicLists,
     rebuildSearch,
   };
+}
+
+/** Add username storage after Better Auth creates linklist_user, then backfill. */
+export async function ensureHandles(
+  local: DatabaseSync | null,
+  pool: Pool | null,
+) {
+  const db = local ? sqlite(local) : postgres(pool!);
+  const userTable = local
+    ? (
+        await db.run(
+          "SELECT name FROM sqlite_master WHERE type='table' AND name='linklist_user'",
+        )
+      ).rows[0]
+    : (
+        await db.run(
+          "SELECT table_name FROM information_schema.tables WHERE table_name='linklist_user'",
+        )
+      ).rows[0];
+  if (local) {
+    const filters = local
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='linklist_filters'",
+      )
+      .get();
+    if (filters) {
+      const columns = local.prepare("PRAGMA table_info(linklist_filters)").all() as {
+        name: string;
+      }[];
+      if (!columns.some((entry) => entry.name === "slug"))
+        local.exec("ALTER TABLE linklist_filters ADD COLUMN slug TEXT");
+    }
+    if (userTable) {
+      const columns = local.prepare("PRAGMA table_info(linklist_user)").all() as {
+        name: string;
+      }[];
+      if (!columns.some((entry) => entry.name === "username"))
+        local.exec("ALTER TABLE linklist_user ADD COLUMN username TEXT");
+    }
+  } else {
+    await db.run(
+      "ALTER TABLE linklist_filters ADD COLUMN IF NOT EXISTS slug text",
+    );
+    if (userTable)
+      await db.run(
+        "ALTER TABLE linklist_user ADD COLUMN IF NOT EXISTS username text",
+      );
+  }
+  if (userTable) {
+    const users = (
+      await db.run(
+        "SELECT id,name,username FROM linklist_user ORDER BY id",
+      )
+    ).rows;
+    const taken = new Set<string>();
+    for (const row of users)
+      if (row.username) taken.add(String(row.username));
+    for (const row of users) {
+      if (row.username) continue;
+      const username = dedupeHandle(
+        usernameFromName(String(row.name ?? "")),
+        taken,
+        30,
+      );
+      taken.add(username);
+      await db.run("UPDATE linklist_user SET username=$1 WHERE id=$2", [
+        username,
+        String(row.id),
+      ]);
+    }
+    await db.run(
+      "CREATE UNIQUE INDEX IF NOT EXISTS linklist_user_username ON linklist_user (username)",
+    );
+    await db.run(
+      "UPDATE linklist_user SET name=username WHERE username IS NOT NULL AND name != username",
+    );
+  }
+  const shared = (
+    await db.run(
+      `SELECT id,owner_id,query,slug,shared FROM linklist_filters
+       WHERE shared <> 0 ORDER BY owner_id, position, name`,
+    )
+  ).rows;
+  const slugs = new Map<string, Set<string>>();
+  const remember = (owner: string, slug: string) => {
+    const set = slugs.get(owner) ?? new Set<string>();
+    set.add(slug);
+    slugs.set(owner, set);
+  };
+  for (const row of (
+    await db.run(
+      "SELECT owner_id,slug FROM linklist_filters WHERE slug IS NOT NULL",
+    )
+  ).rows)
+    remember(String(row.owner_id), String(row.slug));
+  for (const row of shared) {
+    if (row.slug) continue;
+    const owner = String(row.owner_id);
+    const taken = slugs.get(owner) ?? new Set<string>();
+    const slug = dedupeHandle(slugFromQuery(String(row.query)), taken, 60);
+    remember(owner, slug);
+    await db.run("UPDATE linklist_filters SET slug=$1 WHERE id=$2", [
+      slug,
+      String(row.id),
+    ]);
+  }
+  await db.run(
+    "CREATE UNIQUE INDEX IF NOT EXISTS linklist_filters_owner_slug ON linklist_filters (owner_id, slug)",
+  );
 }
 
 export type Store = ReturnType<typeof createStore>;

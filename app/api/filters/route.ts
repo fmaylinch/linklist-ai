@@ -10,9 +10,13 @@ export async function PUT(req: Request) {
   if (!data.success) return error("Check the filter name, query, icon and color.");
   if (!isTagQuery(data.data.query))
     return error("Saved filters support tags only.", 400);
-  if (!(await (await db()).store.upsertFilter(user.id, data.data)))
-    return error("That filter belongs to another library.", 403);
-  return Response.json(data.data);
+  try {
+    const saved = await (await db()).store.upsertFilter(user.id, data.data);
+    if (!saved) return error("That filter belongs to another library.", 403);
+    return Response.json(saved);
+  } catch (err) {
+    return error(err instanceof Error ? err.message : "Could not save the filter.");
+  }
 }
 
 export async function DELETE(req: Request) {

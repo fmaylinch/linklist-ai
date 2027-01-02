@@ -6,6 +6,7 @@ MayLinks is a personal library of movies, series, books, albums and links, with 
 - Import metadata from a URL, including dedicated movie and series importers
 - Search with words, `.tag`, and `|` for OR
 - Save tag-only filters and share them with a public link
+- Public profiles at `/u/<username>` and readable lists at `/u/<username>/<slug>`
 - Grid or list view, light or dark appearance, and offline browsing
 - Personal API tokens for scripts
 
@@ -27,16 +28,19 @@ Vercel auto-deploys from `main`. Tests and the Next.js build run via [vercel.jso
 
 Mint a personal `ll_…` token in Settings and send `Authorization: Bearer ll_…`. Token management needs a browser session. Agent and import recipes: [AGENTS.md](AGENTS.md).
 
-- `GET /api/library` — signed-in library
+- `GET /api/library` — signed-in library, including `user.username` and shared filter `slug` and `shared`. The user object has no separate display name.
 - `PUT` / `DELETE /api/items` — create, update, or delete an item
 - `PUT` / `DELETE /api/tags` — create, update, or delete a tag
 - `PUT /api/tags/order` — reorder tags
 - `PUT` / `DELETE /api/filters` — create, update, or delete a saved filter
 - `PUT /api/filters/order` — reorder saved filters
 - `POST /api/import` — fetch metadata for a URL; does not save
-- `GET /api/share/:id` — public shared filter
+- `GET /api/u/:username/:slug` — public shared filter
+- `GET /api/username` — check whether a username is available
 - `GET` / `POST` / `DELETE /api/tokens` — list, mint, or revoke tokens (session)
-- `POST /api/account` — change display name (session)
+- `POST /api/account` — change username (session)
+
+Usernames are unique, lowercase, 3–30 characters, and use letters, numbers, and single hyphens. Sign-up asks for a username. Shared lists get a slug from the tag query. Renaming a username or slug frees the old value; old `/u/…` URLs show the unavailable page.
 
 ## TODO
 

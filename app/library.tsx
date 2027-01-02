@@ -65,21 +65,26 @@ import {
   writeColumnView,
   type ColumnView,
 } from "../lib/view";
-import { useLibrary } from "./storage";
+import { useLibrary, type PublicShare } from "./storage";
 import { SortableList, SortableRow } from "./reorder";
 import { Brand, Cover, Lightbox, Mark, Modal, errorText } from "./ui";
 import {
   Account,
   ApiTokens,
-  DisplayName,
+  UsernameField,
   FilterForm,
   TagForm,
   ItemForm,
 } from "./forms";
 
 type Panel = "account" | "login" | "item" | "filter" | "tag";
-export default function Library({ share }: { share?: string }) {
-  const { state, api, logout, rename, offline, failure } = useLibrary(share);
+export default function Library({
+  share,
+}: {
+  share?: PublicShare;
+}) {
+  const { state, api, logout, renameUsername, offline, failure } =
+    useLibrary(share);
   const [query, search] = useState(""),
     [selected, select] = useState(""),
     [limitTags, limit] = useState(true);
@@ -459,7 +464,7 @@ export default function Library({ share }: { share?: string }) {
       aria-label="Account and appearance"
       onClick={() => show("account")}
     >
-      {user ? user.name.slice(0, 2).toUpperCase() : <UserRound size={19} />}
+      {user ? (user.username || "").slice(0, 2).toUpperCase() : <UserRound size={19} />}
     </button>
   );
   return (
@@ -534,7 +539,7 @@ export default function Library({ share }: { share?: string }) {
                                 <span>{f.name}</span>
                               </>
                             )}
-                            {f.token && <Globe size={15} />}
+                            {f.shared && <Globe size={15} />}
                           </button>
                           <button
                             className="edit"
@@ -640,7 +645,7 @@ export default function Library({ share }: { share?: string }) {
             {profile}
             <button onClick={() => show("account")}>
               <span>
-                {user?.name || (share ? "Appearance" : "Guest library")}
+                {user?.username || (share ? "Appearance" : "Guest library")}
               </span>
               <ChevronDown size={16} />
             </button>
@@ -1133,6 +1138,7 @@ export default function Library({ share }: { share?: string }) {
                 filter={filter}
                 query={query}
                 apply={apply}
+                username={user?.username}
               />
             ) : (
               <div className="settings">
@@ -1166,7 +1172,10 @@ export default function Library({ share }: { share?: string }) {
                 )}
                 {user && (
                   <>
-                    <DisplayName name={user.name} save={rename} />
+                    <UsernameField
+                      username={user.username || ""}
+                      save={renameUsername}
+                    />
                     <p className="row">
                       <Lock size={16} />
                       {user.email}

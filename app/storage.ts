@@ -13,7 +13,7 @@ import {
 } from "../lib/model";
 import { sample } from "../lib/demo";
 
-type User = { name: string; email: string; id: string };
+type User = { email: string; id: string; username: string };
 type Snapshot = {
   library: Library;
   user: User | null;
@@ -25,7 +25,7 @@ export type LibraryAPI = {
   deleteItem: (id: string) => Promise<void>;
   upsertTag: (tag: Tag, old?: string) => Promise<void>;
   deleteTag: (name: string) => Promise<void>;
-  upsertFilter: (filter: Saved) => Promise<void>;
+  upsertFilter: (filter: Saved) => Promise<Saved>;
   deleteFilter: (id: string) => Promise<void>;
   reorderTags: (names: string[]) => Promise<void>;
   reorderFilters: (ids: string[]) => Promise<void>;
@@ -55,17 +55,35 @@ export async function request(url: string, method = "GET", body?: unknown) {
     throw new Error(json.message || "Something went wrong. Please retry.");
   return json;
 }
-export function useLibrary(share?: string) {
+export type PublicShare =
+  | "unavailable"
+  | { username: string; slug: string };
+export function useLibrary(share?: PublicShare) {
   const [state, set] = useState<Snapshot>(),
     [failure, setFailure] = useState(""),
     [offline, setOffline] = useState(false);
   const saving = useRef(false);
+  const shareKey =
+    share === "unavailable"
+      ? "unavailable"
+      : share
+        ? share.username + "/" + share.slug
+        : "";
   useEffect(() => {
     let active = true;
     async function load() {
       try {
+        if (share === "unavailable") {
+          setFailure("This link is private or no longer available.");
+          return;
+        }
         if (share) {
-          const result = await request("share/" + encodeURIComponent(share));
+          const result = await request(
+            "u/" +
+              encodeURIComponent(share.username) +
+              "/" +
+              encodeURIComponent(share.slug),
+          );
           if (active)
             set({
               user: null,
@@ -129,7 +147,7 @@ export function useLibrary(share?: string) {
       window.removeEventListener("online", reconnect);
       window.removeEventListener("offline", disconnect);
     };
-  }, [share]);
+  }, [shareKey]);
 
   async function commit(next: Library) {
     // mutate holds saving.current around remote+commit; ignore it here.
@@ -207,16 +225,26 @@ export function useLibrary(share?: string) {
         () => request("tags", "DELETE", { name }),
         (lib) => deleteTag(lib, name).library,
       ),
-    upsertFilter: (filter) =>
-      mutate(
-        () => request("filters", "PUT", filter),
-        (lib) => ({
-          ...lib,
-          filters: lib.filters.some((f) => f.id === filter.id)
-            ? lib.filters.map((f) => (f.id === filter.id ? filter : f))
-            : [...lib.filters, filter],
-        }),
-      ),
+    upsertFilter: async (filter) => {
+      if (!state || share || saving.current)
+        throw Error("Please try again in a moment.");
+      if (offline && state.user) throw Error("Reconnect to save changes.");
+      saving.current = true;
+      try {
+        const saved = state.user
+          ? ((await request("filters", "PUT", filter)) as Saved)
+          : filter;
+        await commit({
+          ...state.library,
+          filters: state.library.filters.some((f) => f.id === saved.id)
+            ? state.library.filters.map((f) => (f.id === saved.id ? saved : f))
+            : [...state.library.filters, saved],
+        });
+        return saved;
+      } finally {
+        saving.current = false;
+      }
+    },
     deleteFilter: (id) =>
       mutate(
         () => request("filters", "DELETE", { id }),
@@ -243,9 +271,9 @@ export function useLibrary(share?: string) {
       ),
   };
 
-  async function rename(name: string) {
-    if (!state?.user) throw Error("Sign in to change your name.");
-    const snapshot = { ...state, user: { ...state.user, name } };
+  async function renameUsername(username: string) {
+    if (!state?.user) throw Error("Sign in to change your username.");
+    const snapshot = { ...state, user: { ...state.user, username } };
     set(snapshot);
     await cache.put({ key: "signed-in", snapshot }).catch(() => {});
   }
@@ -262,6 +290,6 @@ export function useLibrary(share?: string) {
     };
     window.addEventListener("storage", reload);
     return () => window.removeEventListener("storage", reload);
-  }, [share]);
-  return { state, api, logout, rename, offline, failure };
+  }, [shareKey]);
+  return { state, api, logout, renameUsername, offline, failure };
 }
