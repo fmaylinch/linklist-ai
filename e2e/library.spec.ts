@@ -17,7 +17,7 @@ test("guest library, motion, filtering, custom tags and offline reload", async (
   await page.getByText("Explore demo").click();
   await expect(page.locator("article")).toHaveCount(6);
   await expect(page.getByRole("heading", { name: "All items" })).toBeVisible();
-  await expect(page.locator(".headingLine > span")).toHaveText("6");
+  await expect(page.locator(".heading.desktop .headingLine > span")).toHaveText("6");
   await expect(page.locator("aside .brand")).toContainText("MayLinks");
   await expect(page.locator("aside .brand small")).toHaveText("v" + version);
   await expect(page.getByRole("button", { name: /favorite/i })).toHaveCount(0);
@@ -57,10 +57,10 @@ test("guest library, motion, filtering, custom tags and offline reload", async (
   await expect(
     page.getByRole("heading", { name: "Items", exact: true }),
   ).toBeVisible();
-  await expect(page.locator(".headingLine > span")).toHaveText("0/6");
+  await expect(page.locator(".heading.desktop .headingLine > span")).toHaveText("0/6");
   await input.fill("soft cult .music .cd");
   await expect(page.locator("article")).toHaveCount(1);
-  await expect(page.locator(".headingLine > span")).toHaveText("1/6");
+  await expect(page.locator(".heading.desktop .headingLine > span")).toHaveText("1/6");
   await page.getByRole("button", { name: "Edit cd", exact: true }).click();
   await page.getByLabel("Tag name").fill("disc");
   await page.getByRole("button", { name: "Star", exact: true }).click();
@@ -943,7 +943,7 @@ test("private accounts, edits, conflict handling and revocable public links", as
     .getByPlaceholder("e.g. word or .tag")
     .fill("album | missing");
   await expect(visitor.locator("article")).toHaveCount(1);
-  await expect(visitor.locator(".headingLine > span")).toHaveText("1/1");
+  await expect(visitor.locator(".heading.desktop .headingLine > span")).toHaveText("1/1");
   await visitor
     .getByPlaceholder("e.g. word or .tag")
     .fill("missing | .film");
@@ -956,7 +956,7 @@ test("private accounts, edits, conflict handling and revocable public links", as
     ".tag matches a tag. Plain words search any other field.",
   ]);
   await expect(visitor.locator(".searchTips")).toHaveCSS("text-align", "center");
-  await expect(visitor.locator(".headingLine > span")).toHaveText("0/1");
+  await expect(visitor.locator(".heading.desktop .headingLine > span")).toHaveText("0/1");
   await visitor.getByRole("button", { name: "Clear filter", exact: true }).click();
   await visitor.getByRole("button", { name: "Album", exact: true }).click();
   await expect(visitor.getByRole("dialog")).toContainText("Album");
