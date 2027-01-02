@@ -805,17 +805,12 @@ test("private accounts, edits, conflict handling and revocable public links", as
     'property="og:description" content="Reader&#x27;s shared list on MayLinks · 1 item"',
   );
   expect(sharedHtml).toContain('name="twitter:title" content="Albums · Reader"');
-  expect(sharedHtml).toMatch(/property="og:image" content="https?:\/\//);
+  expect(sharedHtml).toMatch(
+    /property="og:image" content="https?:\/\/[^"]+\/opengraph-image/,
+  );
+  expect(sharedHtml).not.toMatch(/\/share\/[^"]+\/opengraph-image/);
   expect(sharedHtml).toContain('name="twitter:card" content="summary_large_image"');
   expect(sharedHtml).not.toContain(email);
-  const shareImage = new URL(url).pathname + "/opengraph-image";
-  const sharePreview = await page.request.get(shareImage);
-  expect(sharePreview.status()).toBe(200);
-  expect(sharePreview.headers()["content-type"]).toContain("image/png");
-  const sharePng = await sharePreview.body();
-  expect(sharePng.readUInt32BE(16)).toBe(1200);
-  expect(sharePng.readUInt32BE(20)).toBe(630);
-  expect(sharePng.length).toBeLessThan(300 * 1024);
   const visitor = await browser.newPage();
   await visitor.goto(url);
   await expect(visitor.locator("article")).toHaveCount(1);
@@ -1191,14 +1186,9 @@ test("link previews expose absolute Open Graph and Twitter metadata", async ({
   expect(missing.ok()).toBe(true);
   const missingHtml = await missing.text();
   expect(meta(missingHtml, "og:title")).toBe("MayLinks");
-  expect(meta(missingHtml, "og:image")).toMatch(/^https?:\/\//);
-  expect(meta(missingHtml, "twitter:card")).toBe("summary_large_image");
-  const missingImage = await request.get(
-    "/share/00000000-0000-4000-8000-000000000000/opengraph-image",
+  expect(meta(missingHtml, "og:image")).toMatch(
+    /^https?:\/\/[^"]+\/opengraph-image/,
   );
-  expect(missingImage.status()).toBe(200);
-  expect(missingImage.headers()["content-type"]).toContain("image/png");
-  const missingPng = await missingImage.body();
-  expect(missingPng.readUInt32BE(16)).toBe(1200);
-  expect(missingPng.readUInt32BE(20)).toBe(630);
+  expect(meta(missingHtml, "og:image")).not.toContain("/share/");
+  expect(meta(missingHtml, "twitter:card")).toBe("summary_large_image");
 });

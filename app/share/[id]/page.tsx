@@ -11,6 +11,12 @@ const fallback = {
   title: "MayLinks",
   description: "A personal library for your links.",
 };
+const preview = {
+  url: "/opengraph-image",
+  width: 1200,
+  height: 630,
+  alt: "MayLinks",
+};
 
 export async function generateMetadata({
   params,
@@ -20,27 +26,17 @@ export async function generateMetadata({
   const { id } = await params;
   let title = fallback.title;
   let description = fallback.description;
-  let image = "/opengraph-image";
-  let alt = "MayLinks personal library";
   try {
     if (configured() && z.uuid().safeParse(id).success) {
       const shared = await (await db()).store.findPublicPreview(id);
       if (shared) {
         title = sharePreviewTitle(shared.name, shared.ownerName);
         description = sharePreviewDescription(shared.ownerName, shared.count);
-        image = "/share/" + id + "/opengraph-image";
-        alt = title;
       }
     }
   } catch {
     // Unknown or unavailable shares keep the generic MayLinks preview.
   }
-  const preview = {
-    url: image,
-    width: 1200,
-    height: 630,
-    alt,
-  };
   return {
     title,
     description,
