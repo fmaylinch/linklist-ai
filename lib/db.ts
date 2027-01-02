@@ -52,17 +52,6 @@ CREATE TABLE IF NOT EXISTS linklist_filters (
 CREATE INDEX IF NOT EXISTS linklist_filters_owner
   ON linklist_filters (owner_id);
 
-CREATE TABLE IF NOT EXISTS linklist_username_aliases (
-  username TEXT PRIMARY KEY,
-  owner_id TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS linklist_slug_aliases (
-  owner_id TEXT NOT NULL,
-  slug TEXT NOT NULL,
-  filter_id TEXT NOT NULL,
-  PRIMARY KEY (owner_id, slug)
-);
-
 CREATE TABLE IF NOT EXISTS linklist_api_tokens (
   id TEXT PRIMARY KEY,
   owner_id TEXT NOT NULL,
@@ -630,16 +619,6 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
       if (exceptFilter && String(row.id) === exceptFilter) continue;
       taken.add(String(row.slug));
     }
-    const aliases = (
-      await exec.run(
-        "SELECT slug,filter_id FROM linklist_slug_aliases WHERE owner_id=$1",
-        [owner],
-      )
-    ).rows;
-    for (const row of aliases) {
-      if (exceptFilter && String(row.filter_id) === exceptFilter) continue;
-      taken.add(String(row.slug));
-    }
     return taken;
   }
 
@@ -660,18 +639,6 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
           const taken = await takenSlugs(exec, owner, filter.id);
           if (taken.has(requested))
             throw Error("That link slug is already used.");
-          if (slug) {
-            await exec.run(
-              "DELETE FROM linklist_slug_aliases WHERE owner_id=$1 AND slug=$2",
-              [owner, requested],
-            );
-            await exec.run(
-              `INSERT INTO linklist_slug_aliases (owner_id,slug,filter_id)
-               VALUES ($1,$2,$3)
-               ON CONFLICT(owner_id, slug) DO UPDATE SET filter_id=excluded.filter_id`,
-              [owner, slug, filter.id],
-            );
-          }
           slug = requested;
         } else if (!slug) {
           slug = dedupeHandle(
@@ -718,20 +685,14 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
   }
 
   async function deleteFilter(owner: string, id: string) {
-    return db.transaction(async (exec) => {
-      await exec.run(
-        "DELETE FROM linklist_slug_aliases WHERE owner_id=$1 AND filter_id=$2",
-        [owner, id],
-      );
-      return (
-        (
-          await exec.run(
-            "DELETE FROM linklist_filters WHERE id=$1 AND owner_id=$2",
-            [id, owner],
-          )
-        ).changes === 1
-      );
-    });
+    return (
+      (
+        await db.run(
+          "DELETE FROM linklist_filters WHERE id=$1 AND owner_id=$2",
+          [id, owner],
+        )
+      ).changes === 1
+    );
   }
 
   async function findPublic(token: string) {
@@ -933,13 +894,6 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
       if (exceptOwner && String(row.id) === exceptOwner) continue;
       taken.add(String(row.username));
     }
-    const aliases = (
-      await exec.run("SELECT username,owner_id FROM linklist_username_aliases")
-    ).rows;
-    for (const row of aliases) {
-      if (exceptOwner && String(row.owner_id) === exceptOwner) continue;
-      taken.add(String(row.username));
-    }
     return taken;
   }
 
@@ -982,16 +936,6 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
       if (value === current) return value;
       const taken = await takenUsernames(exec, owner);
       if (taken.has(value)) throw Error("That username is taken.");
-      await exec.run(
-        "DELETE FROM linklist_username_aliases WHERE username=$1 AND owner_id=$2",
-        [value, owner],
-      );
-      await exec.run(
-        `INSERT INTO linklist_username_aliases (username,owner_id)
-         VALUES ($1,$2)
-         ON CONFLICT(username) DO UPDATE SET owner_id=excluded.owner_id`,
-        [current, owner],
-      );
       await exec.run("UPDATE linklist_user SET username=$1 WHERE id=$2", [
         value,
         owner,
@@ -1011,31 +955,11 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
         [value],
       )
     ).rows[0];
-    if (current)
-      return {
-        id: String(current.id),
-        name: String(current.name ?? ""),
-        username: String(current.username),
-        redirect: false,
-      };
-    const alias = (
-      await db.run(
-        "SELECT owner_id FROM linklist_username_aliases WHERE username=$1",
-        [value],
-      )
-    ).rows[0];
-    if (!alias) return null;
-    const owner = (
-      await db.run("SELECT id,name,username FROM linklist_user WHERE id=$1", [
-        String(alias.owner_id),
-      ])
-    ).rows[0];
-    if (!owner?.username) return null;
+    if (!current) return null;
     return {
-      id: String(owner.id),
-      name: String(owner.name ?? ""),
-      username: String(owner.username),
-      redirect: true,
+      id: String(current.id),
+      name: String(current.name ?? ""),
+      username: String(current.username),
     };
   }
 
@@ -1045,36 +969,17 @@ export function createStore(local: DatabaseSync | null, pool: Pool | null) {
     const wanted = String(slug ?? "")
       .trim()
       .toLowerCase();
-    const current = (
+    const filter = (
       await db.run(
         "SELECT id,slug,token FROM linklist_filters WHERE owner_id=$1 AND slug=$2",
         [profile.id, wanted],
       )
     ).rows[0];
-    let filter = current;
-    let slugRedirect = false;
-    if (!filter) {
-      const alias = (
-        await db.run(
-          "SELECT filter_id FROM linklist_slug_aliases WHERE owner_id=$1 AND slug=$2",
-          [profile.id, wanted],
-        )
-      ).rows[0];
-      if (!alias) return null;
-      filter = (
-        await db.run(
-          "SELECT id,slug,token FROM linklist_filters WHERE id=$1 AND owner_id=$2",
-          [String(alias.filter_id), profile.id],
-        )
-      ).rows[0];
-      slugRedirect = true;
-    }
     if (!filter?.token || !filter.slug) return null;
     return {
       profile,
       token: String(filter.token),
       slug: String(filter.slug),
-      redirect: profile.redirect || slugRedirect,
     };
   }
 
@@ -1219,18 +1124,6 @@ export async function ensureHandles(
         )
       ).rows[0];
   if (local) {
-    local.exec(`
-      CREATE TABLE IF NOT EXISTS linklist_username_aliases (
-        username TEXT PRIMARY KEY,
-        owner_id TEXT NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS linklist_slug_aliases (
-        owner_id TEXT NOT NULL,
-        slug TEXT NOT NULL,
-        filter_id TEXT NOT NULL,
-        PRIMARY KEY (owner_id, slug)
-      );
-    `);
     const filters = local
       .prepare(
         "SELECT name FROM sqlite_master WHERE type='table' AND name='linklist_filters'",
@@ -1258,16 +1151,6 @@ export async function ensureHandles(
       await db.run(
         "ALTER TABLE linklist_user ADD COLUMN IF NOT EXISTS username text",
       );
-    await db.run(`CREATE TABLE IF NOT EXISTS linklist_username_aliases (
-      username TEXT PRIMARY KEY,
-      owner_id TEXT NOT NULL
-    )`);
-    await db.run(`CREATE TABLE IF NOT EXISTS linklist_slug_aliases (
-      owner_id TEXT NOT NULL,
-      slug TEXT NOT NULL,
-      filter_id TEXT NOT NULL,
-      PRIMARY KEY (owner_id, slug)
-    )`);
   }
   if (userTable) {
     const users = (
@@ -1278,10 +1161,6 @@ export async function ensureHandles(
     const taken = new Set<string>();
     for (const row of users)
       if (row.username) taken.add(String(row.username));
-    const aliases = (
-      await db.run("SELECT username FROM linklist_username_aliases")
-    ).rows;
-    for (const row of aliases) taken.add(String(row.username));
     for (const row of users) {
       if (row.username) continue;
       const username = dedupeHandle(
@@ -1315,10 +1194,6 @@ export async function ensureHandles(
     await db.run(
       "SELECT owner_id,slug FROM linklist_filters WHERE slug IS NOT NULL",
     )
-  ).rows)
-    remember(String(row.owner_id), String(row.slug));
-  for (const row of (
-    await db.run("SELECT owner_id,slug FROM linklist_slug_aliases")
   ).rows)
     remember(String(row.owner_id), String(row.slug));
   for (const row of shared) {

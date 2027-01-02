@@ -899,16 +899,6 @@ test("private accounts, edits, conflict handling and revocable public links", as
   await page.screenshot({ path: "test-results/settings-username.png" });
   await account.getByRole("button", { name: "Close" }).click();
   await page.setViewportSize({ width: 1280, height: 720 });
-  const oldProfile = await page.request.get("/u/" + username, {
-    maxRedirects: 0,
-  });
-  expect(oldProfile.status()).toBe(308);
-  expect(oldProfile.headers().location).toContain("/u/" + renamed);
-  const oldList = await page.request.get("/u/" + username + "/music", {
-    maxRedirects: 0,
-  });
-  expect(oldList.status()).toBe(308);
-  expect(oldList.headers().location).toContain("/u/" + renamed + "/music");
   await page.goto("/u/" + renamed);
   await expect(page.getByRole("heading", { name: "Ferran" })).toBeVisible();
   await expect(page.getByText("@" + renamed)).toBeVisible();
@@ -936,7 +926,7 @@ test("private accounts, edits, conflict handling and revocable public links", as
   await page.getByRole("button", { name: "Manage Albums" }).click();
   await expect(dialog.getByLabel("Public URL")).toHaveValue(readable.href);
   const visitor = await browser.newPage();
-  await visitor.goto(url);
+  await visitor.goto(readable.href);
   await expect(visitor.locator("article")).toHaveCount(1);
   await expect(visitor.locator(".cards")).not.toHaveClass(/rows/);
   await visitor.getByRole("button", { name: "List view" }).click();

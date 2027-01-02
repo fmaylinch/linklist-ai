@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import { notFound, permanentRedirect } from "next/navigation";
 import { profileDescription, profileTitle } from "../../../lib/handles";
 import { configured, db } from "../../../lib/server";
+import Library from "../../library";
 
 const preview = {
   url: "/opengraph-image",
@@ -26,8 +26,6 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { username } = await params;
   const loaded = await loadProfile(username);
-  if (loaded?.profile.redirect)
-    permanentRedirect("/u/" + loaded.profile.username);
   const title = loaded
     ? profileTitle(loaded.profile.name, loaded.profile.username)
     : "MayLinks";
@@ -61,9 +59,8 @@ export default async function Profile({
 }) {
   const { username } = await params;
   const loaded = await loadProfile(username);
-  if (!loaded) notFound();
-  if (loaded.profile.redirect)
-    permanentRedirect("/u/" + loaded.profile.username);
+  // Renamed or unknown profiles use the same unavailable view as a revoked share.
+  if (!loaded) return <Library share="unavailable" />;
   const initials = loaded.profile.name.trim().slice(0, 2).toUpperCase() || "?";
   return (
     <main className="profilePage">

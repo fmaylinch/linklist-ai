@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { permanentRedirect } from "next/navigation";
 import {
   sharePreviewDescription,
   sharePreviewTitle,
@@ -36,10 +35,6 @@ export async function generateMetadata({
   let title = fallback.title;
   let description = fallback.description;
   const resolved = await loadList(username, slug);
-  if (resolved?.redirect)
-    permanentRedirect(
-      "/u/" + resolved.profile.username + "/" + resolved.slug,
-    );
   if (resolved) {
     const shared = await (await db()).store.findPublicPreview(resolved.token);
     if (shared) {
@@ -74,10 +69,6 @@ export default async function PublicList({
 }) {
   const { username, slug } = await params;
   const resolved = await loadList(username, slug);
-  if (resolved?.redirect)
-    permanentRedirect(
-      "/u/" + resolved.profile.username + "/" + resolved.slug,
-    );
   // Keep the same unavailable view as /share/<token> when the list is private.
   return <Library share={resolved?.token ?? "unavailable"} />;
 }

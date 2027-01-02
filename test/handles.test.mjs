@@ -48,7 +48,7 @@ test("usernames and list slugs follow the public handle rules", () => {
   );
 });
 
-test("username and slug aliases resolve to the current public URL", async () => {
+test("renamed usernames and slugs are freed and old public URLs miss", async () => {
   const local = new DatabaseSync(":memory:");
   local.exec(sqliteSchema);
   migrateSqlite(local);
@@ -59,7 +59,9 @@ test("username and slug aliases resolve to the current public URL", async () => 
       email TEXT NOT NULL
     );
     INSERT INTO linklist_user (id, name, email)
-    VALUES ('owner', 'Ferran', 'ferran@example.com');
+    VALUES
+      ('owner', 'Ferran', 'ferran@example.com'),
+      ('other', 'Other', 'other@example.com');
   `);
   await ensureHandles(local, null);
   const db = createStore(local, null);
@@ -74,14 +76,11 @@ test("username and slug aliases resolve to the current public URL", async () => 
   });
   assert.equal(saved?.slug, "film-tv");
   await db.setUsername("owner", "ferran-m");
-  const renamed = await db.resolveUsername("ferran");
-  assert.equal(renamed?.username, "ferran-m");
-  assert.equal(renamed?.redirect, true);
-  assert.equal(await db.usernameAvailable("ferran", "other"), false);
-  assert.equal(await db.usernameAvailable("ferran", "owner"), true);
-  await db.setUsername("owner", "ferran");
-  assert.equal((await db.resolveUsername("ferran"))?.redirect, false);
-  assert.equal((await db.resolveUsername("ferran-m"))?.username, "ferran");
+  assert.equal(await db.resolveUsername("ferran"), null);
+  assert.equal((await db.resolveUsername("ferran-m"))?.username, "ferran-m");
+  assert.equal(await db.usernameAvailable("ferran", "other"), true);
+  await db.setUsername("other", "ferran");
+  assert.equal((await db.resolveUsername("ferran"))?.id, "other");
   const again = await db.upsertFilter("owner", {
     id,
     name: "Watch",
@@ -90,11 +89,17 @@ test("username and slug aliases resolve to the current public URL", async () => 
     slug: "movies",
   });
   assert.equal(again?.slug, "movies");
-  const oldSlug = await db.resolvePublicList("ferran", "film-tv");
-  assert.equal(oldSlug?.slug, "movies");
-  assert.equal(oldSlug?.redirect, true);
-  assert.equal(oldSlug?.token, token);
-  const profile = await db.listPublicLists("ferran");
-  assert.equal(profile?.lists.length, 1);
+  assert.equal(await db.resolvePublicList("ferran-m", "film-tv"), null);
+  assert.equal((await db.resolvePublicList("ferran-m", "movies"))?.token, token);
+  const reused = await db.upsertFilter("owner", {
+    id: "33333333-3333-4333-8333-333333333333",
+    name: "Also",
+    query: ".tv",
+    token: "44444444-4444-4444-8444-444444444444",
+    slug: "film-tv",
+  });
+  assert.equal(reused?.slug, "film-tv");
+  const profile = await db.listPublicLists("ferran-m");
+  assert.equal(profile?.lists.length, 2);
   assert.equal(profile?.lists[0].slug, "movies");
 });
