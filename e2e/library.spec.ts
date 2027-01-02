@@ -888,7 +888,7 @@ test("private accounts, edits, conflict handling and revocable public links", as
   await expect(account.getByRole("alert")).toContainText(
     "That username is reserved.",
   );
-  const renamed = username + "-two";
+  const renamed = username + "-" + randomUUID().slice(0, 8);
   await account.getByLabel("Username", { exact: true }).fill(renamed);
   await expect(account.getByRole("status")).toContainText(
     "Username available.",
