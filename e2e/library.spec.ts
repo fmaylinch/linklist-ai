@@ -906,8 +906,14 @@ test("private accounts, edits, conflict handling and revocable public links", as
   readable.pathname = "/u/" + renamed + "/music";
   await page.getByRole("button", { name: "Manage Albums" }).click();
   await expect(dialog.getByLabel("Public URL")).toHaveValue(readable.href);
+  await expect(page.getByRole("link", { name: /Shared by @/ })).toHaveCount(0);
   const visitor = await browser.newPage();
   await visitor.goto(readable.href);
+  const byline = visitor.getByRole("link", {
+    name: "Shared by @" + renamed,
+  });
+  await expect(byline).toBeVisible();
+  await expect(byline).toHaveAttribute("href", "/u/" + renamed);
   await expect(visitor.locator("article")).toHaveCount(1);
   await expect(visitor.locator(".cards")).not.toHaveClass(/rows/);
   await visitor.getByRole("button", { name: "List view" }).click();

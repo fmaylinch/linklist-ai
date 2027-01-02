@@ -411,6 +411,40 @@ aside .brand {
   gap: 15px;
   flex: 1;
 }
+.headingTitle {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+.headingLine {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  min-width: 0;
+}
+.shareByline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  max-width: 100%;
+}
+.shareByline:hover,
+.shareByline:focus-visible {
+  color: var(--ink);
+  text-decoration: underline;
+}
+.shareBylineAvatar {
+  width: 22px;
+  height: 22px;
+  font-size: 10px;
+}
 h1,
 h2,
 h3 {
@@ -428,7 +462,7 @@ h2 {
 h3 {
   font-size: 20px;
 }
-.heading > span {
+.headingLine > span {
   font-size: 21px;
   color: var(--muted);
   font-weight: 500;
@@ -1244,7 +1278,7 @@ body:not(:has(.detail)) [data-moving="true"] .face,
   .heading {
     gap: 12px;
   }
-  .heading .avatar {
+  .heading > .avatar {
     margin-left: auto;
   }
   .brand {
@@ -1259,8 +1293,11 @@ body:not(:has(.detail)) [data-moving="true"] .face,
   h1 {
     font-size: 30px;
   }
-  .heading > span {
+  .headingLine > span {
     font-size: 18px;
+  }
+  .shareByline {
+    font-size: 13px;
   }
   .searchbar {
     padding: 12px 0;
