@@ -115,11 +115,11 @@ export function TagIcon({
 }
 export function Brand() {
   return (
-    <span className="brand">
+    <a className="brand" href="/">
       <Link2 />
       MayLinks
       <small>v{version}</small>
-    </span>
+    </a>
   );
 }
 export function Mark({

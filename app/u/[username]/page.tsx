@@ -73,7 +73,11 @@ export default async function Profile({
         <ul className="profileLists">
           {loaded.lists.map((list) => (
             <li key={list.slug}>
-              <a href={"/u/" + loaded.profile.username + "/" + list.slug}>
+              <a
+                href={"/u/" + loaded.profile.username + "/" + list.slug}
+                target="_blank"
+                rel="noopener"
+              >
                 <strong>{list.name}</strong>
                 <span>
                   {list.count === 1 ? "1 item" : list.count + " items"}
