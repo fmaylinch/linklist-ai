@@ -130,6 +130,23 @@ test("guest library, motion, filtering, custom tags and offline reload", async (
     390,
   );
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  const sw = await page.request.get("/sw.js");
+  expect(sw.ok()).toBeTruthy();
+  expect(await sw.text()).toContain("linklist-shell-" + version + "-");
+  expect(await page.evaluate(() => caches.keys())).toEqual([
+    expect.stringMatching(new RegExp("^linklist-shell-" + version + "-")),
+  ]);
+  await page.evaluate(async () => {
+    await caches.open("linklist-shell-v1");
+    await caches.open("stale-shell");
+    const registration = await navigator.serviceWorker.getRegistration();
+    await registration?.unregister();
+  });
+  await page.reload();
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  expect(await page.evaluate(() => caches.keys())).toEqual([
+    expect.stringMatching(new RegExp("^linklist-shell-" + version + "-")),
+  ]);
   await context.setOffline(true);
   await page.reload();
   await expect(page.locator("article")).toHaveCount(6);

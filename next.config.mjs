@@ -2,6 +2,9 @@ export default {
   experimental: { useTypeScriptCli: false },
   devIndicators: false,
   serverExternalPackages: ["pg", "better-auth", "cheerio"],
+  outputFileTracingIncludes: {
+    "/sw.js": ["./lib/sw.js"],
+  },
   async headers() {
     return [
       {
